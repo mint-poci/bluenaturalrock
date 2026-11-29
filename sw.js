@@ -1,16 +1,63 @@
-const CACHE_NAME = "peta-portal-v1";
+const CACHE_NAME = "terita-shell-v2";
+const SHELL_ASSETS = [
+  "./",
+  "./index.html",
+  "./dashboard.html",
+  "./desktop.html",
+  "./manifest.json",
+  "./css/shared.css",
+  "./css/style.css",
+  "./css/desktop.css",
+  "./js/firebase-config.js",
+  "./js/core.js",
+  "./js/ui.js",
+  "./js/app.js",
+  "./js/desktop.js",
+  "./js/s13-export.js",
+  "./icons/icon-192.png",
+  "./icons/icon-512.png",
+  "./icons/apple-touch-icon.png"
+];
 
 self.addEventListener("install", (event) => {
+  event.waitUntil(
+    caches.open(CACHE_NAME)
+      .then((cache) => cache.addAll(SHELL_ASSETS))
+      .catch(() => {})
+  );
   self.skipWaiting();
 });
 
 self.addEventListener("activate", (event) => {
-  event.waitUntil(clients.claim());
+  event.waitUntil(
+    caches.keys().then((keys) =>
+      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
+    ).then(() => clients.claim())
+  );
 });
 
-// Network-first: selalu ambil data terbaru agar status audit & login tetap akurat
+self.addEventListener("message", (event) => {
+  if (event.data && event.data.type === "SKIP_WAITING") {
+    self.skipWaiting();
+  }
+});
+
+// Network-first untuk HTML & data; cache fallback agar shell tetap terbuka saat offline
 self.addEventListener("fetch", (event) => {
+  const req = event.request;
+  if (req.method !== "GET") return;
+  const url = new URL(req.url);
+  if (url.origin !== self.location.origin) return;
+
   event.respondWith(
-    fetch(event.request).catch(() => caches.match(event.request))
+    fetch(req)
+      .then((res) => {
+        if (res && res.status === 200) {
+          const copy = res.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(req, copy)).catch(() => {});
+        }
+        return res;
+      })
+      .catch(() => caches.match(req))
   );
 });

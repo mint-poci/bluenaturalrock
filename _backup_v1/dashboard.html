@@ -1,0 +1,677 @@
+<!DOCTYPE html>
+<html lang="id" data-theme="light">
+<head>
+<script>
+  (function () {
+    const params = new URLSearchParams(window.location.search);
+    const modeParam = params.get("mode");
+    if (modeParam === "mobile") sessionStorage.setItem("forceMode", "mobile");
+    else if (modeParam === "desktop") sessionStorage.removeItem("forceMode");
+
+    function syncViewportTarget() {
+      const viewportWidth = Math.max(
+        window.innerWidth || 0,
+        document.documentElement.clientWidth || 0
+      );
+      if (viewportWidth >= 1024 && sessionStorage.getItem("forceMode") !== "mobile") {
+        window.location.replace("desktop.html" + window.location.search);
+      }
+    }
+
+    syncViewportTarget();
+
+    let resizeTimer;
+    window.addEventListener("resize", () => {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(syncViewportTarget, 150);
+    });
+  })();
+</script>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#2563eb">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Terita">
+  <link rel="manifest" href="manifest.json">
+  <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='112' fill='%232563eb'/%3E%3Cpath d='M128 160l85-32 86 32 85-32v224l-85 32-86-32-85 32V160z' fill='none' stroke='%23ffffff' stroke-width='28' stroke-linejoin='round'/%3E%3Cpath d='M213 128v224M299 160v224' stroke='%23ffffff' stroke-width='28'/%3E%3C/svg%3E">
+  <title>Terita — Portal Peta Daerah</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+
+  <nav class="top-nav">
+    <div class="brand">
+      <svg class="ico" viewBox="0 0 24 24"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/><line x1="9" y1="3" x2="9" y2="18"/><line x1="15" y1="6" x2="15" y2="21"/></svg>
+      <span id="headerTitle">Terita</span>
+    </div>
+    <div class="nav-actions">
+      <button class="btn-sm" id="switchDesktopBtn" style="display: none; background: rgba(37, 99, 235, 0.12); color: var(--primary); border-color: rgba(37, 99, 235, 0.25);">
+        <svg class="ico ico-sm" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2" ry="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+        <span>Desktop</span>
+      </button>
+      <button class="btn-sm btn-install" id="installPwaBtn">Install</button>
+      <button class="btn-icon" id="notifBellBtn" aria-label="Notifikasi" style="position: relative;">
+        <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+        <span id="notifBadgeCount" style="display: none; position: absolute; top: -4px; right: -4px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 999px; background: #ef4444; color: #fff; font-size: 0.65rem; font-weight: 700; align-items: center; justify-content: center; line-height: 1; border: 2px solid var(--card);">0</span>
+      </button>
+      <button class="btn-icon" id="themeToggle" aria-label="Ganti Tema">
+        <svg class="ico ico-sm" id="themeIcon" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+      </button>
+      <button class="btn-sm btn-logout" id="logoutBtn">Keluar</button>
+    </div>
+  </nav>
+
+  <main>
+    <!-- HALAMAN 1: BERANDA RINGKAS -->
+    <section id="pageHome">
+      <div class="welcome-compact">
+        <div style="min-width: 0; flex: 1;">
+          <div class="welcome-time" id="greetingTime">Selamat siang,</div>
+          <div class="welcome-name" id="greetingName">Memuat...</div>
+          <div class="welcome-subrole" id="greetingRolesText" style="display: none;"></div>
+        </div>
+        <div class="kdl-pill" id="greetingKdl">
+          <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
+          <span id="greetingKdlText">Semua KDL</span>
+        </div>
+      </div>
+
+      <div class="alert-banner" id="homeAuditAlert" onclick="openFilteredList('ATTENTION')">
+        <span>Ada <strong id="alertDueCount">0</strong> peta mendekati / masuk jadwal audit 4 bulan.</span>
+        <strong>Cek →</strong>
+      </div>
+
+      <div class="overview-grid">
+        <div class="ov-card" onclick="openFilteredList('ALL')">
+          <strong id="ovTotal">0</strong>
+          <span>Total Peta</span>
+        </div>
+        <div class="ov-card" onclick="openFilteredList('ALL', 'work')">
+          <strong id="ovWork" style="color: var(--primary);">0</strong>
+          <span>Dikerjakan</span>
+        </div>
+        <div class="ov-card" onclick="openFilteredList('ALL', 'avail')">
+          <strong id="ovAvail" style="color: var(--muted);">0</strong>
+          <span>Tersedia</span>
+        </div>
+      </div>
+
+      <!-- Daftar Persebaran Daerah -->
+      <div class="section-card">
+        <div class="section-header-row">
+          <div class="section-title" id="breakdownTitle">Sebaran per KDL</div>
+          <span style="font-size: 0.72rem; color: var(--muted);">Ketuk untuk buka</span>
+        </div>
+        <div id="kdlBreakdown"></div>
+      </div>
+
+      <!-- Tombol & Log Export S-13 di Bawah Persebaran Daerah (Khusus 4 Role Tipe 1) -->
+      <div class="s13-feature-card" id="s13FeatureCard" style="display: none;">
+        <div class="s13-card-top">
+          <div class="s13-doc-icon">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+              <polyline points="14 2 14 8 20 8"/>
+              <line x1="8" y1="13" x2="16" y2="13"/>
+              <line x1="8" y1="17" x2="16" y2="17"/>
+              <line x1="8" y1="9" x2="10" y2="9"/>
+            </svg>
+          </div>
+          <div style="min-width: 0; flex: 1;">
+            <div style="font-size: 0.94rem; font-weight: 700;">Catatan Daerah Tugas (S-13)</div>
+            <div style="font-size: 0.75rem; color: var(--muted); margin-top: 0.15rem;">Cetak formulir tabel resmi seluruh KDL per tahun dinas</div>
+          </div>
+        </div>
+
+        <button class="btn btn-primary" id="openS13ModalBtn" type="button">
+          <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          <span>Buat & Download PDF S-13</span>
+        </button>
+
+        <!-- Baris Trigger Accordion Riwayat -->
+        <div class="s13-last-log" id="toggleS13LogBtn" style="cursor: pointer; justify-content: space-between; user-select: none;">
+          <div style="display: flex; align-items: center; gap: 0.45rem; min-width: 0; flex: 1;">
+            <svg class="ico ico-sm" style="flex-shrink: 0;" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+            <span id="s13LastLogText" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">Belum ada riwayat generate S-13.</span>
+          </div>
+          <svg class="ico ico-sm" id="s13LogChevron" style="flex-shrink: 0; transition: transform 0.2s ease; display: none;" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
+        </div>
+
+        <!-- Kontainer Daftar Riwayat (Tersembunyi Default) -->
+        <div id="s13LogList" style="display: none; margin-top: 0.65rem; padding-top: 0.55rem; border-top: 1px solid var(--border); flex-direction: column; gap: 0.35rem;"></div>
+      </div>
+    </section>
+
+    <!-- HALAMAN 2: DAFTAR PETA -->
+    <section id="pageTerritories" style="display: none;">
+      <div class="search-bar-wrap">
+        <div class="search-input-box">
+          <svg class="ico ico-sm" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <input type="text" id="searchInput" placeholder="Cari nomor / nama / pemegang...">
+        </div>
+        <button class="btn-filter-trigger" id="openFilterModalBtn" type="button" aria-label="Filter Peta">
+          <svg class="ico ico-sm" viewBox="0 0 24 24"><line x1="4" y1="6" x2="20" y2="6"/><line x1="7" y1="12" x2="17" y2="12"/><line x1="10" y1="18" x2="14" y2="18"/></svg>
+          <span>Filter</span>
+          <span class="filter-count-badge" id="filterCountBadge" style="display: none;">0</span>
+        </button>
+      </div>
+
+      <!-- Strip Ringkasan Filter Aktif (Muncul hanya jika ada filter aktif) -->
+      <div class="active-filter-strip" id="activeFilterStrip" style="display: none;">
+        <div class="active-filter-tags" id="activeFilterTags"></div>
+        <button type="button" class="btn-reset-mini" id="resetFilterQuickBtn">Reset</button>
+      </div>
+
+      <div class="bulk-subbar" id="bulkSubbar">
+        <span>Ketuk peta untuk menandai</span>
+        <button class="btn-sm" id="selectAllVisibleBtn">Pilih Semua Tampil</button>
+      </div>
+
+      <div class="list-container" id="territoryList">
+        <div style="padding: 1.5rem; text-align: center; color: var(--muted); font-size: 0.85rem;">Memuat daftar peta...</div>
+      </div>
+    </section>
+
+    <!-- HALAMAN 3: KELOLA ANGGOTA -->
+    <section id="pageMembers" style="display: none;">
+      <div class="section-card">
+        <div class="section-header-row">
+          <div>
+            <div class="section-title">Tim & Pembagian Peran</div>
+            <div style="font-size: 0.74rem; color: var(--muted); margin-top: 0.1rem;">Ketuk anggota untuk ubah profil & peran</div>
+          </div>
+          <button class="btn-sm" style="background: var(--primary); color: #fff; border: none;" id="openAddMemberBtn">+ Tambah</button>
+        </div>
+        <div id="memberList"></div>
+      </div>
+    </section>
+
+    <!-- HALAMAN 4: BULK EDITOR (KHUSUS HAMBA DAERAH & ASISTEN HAMBA DAERAH) -->
+    <section id="pageBulk" style="display: none;">
+      <div class="section-card bulk-control-card">
+        <div class="section-header-row">
+          <div>
+            <div class="section-title">Bulk Editor Peta</div>
+            <div style="font-size: 0.74rem; color: var(--muted); margin-top: 0.1rem;">Atur KDL, tipe, tanda, atau reset massal</div>
+          </div>
+          <span class="role-tag" id="bulkSelectedBadge">0 dipilih</span>
+        </div>
+
+        <!-- Pilih Cepat via Rentang Nomor -->
+        <div class="field" style="margin-top: 0.85rem; margin-bottom: 0.65rem;">
+          <label>Pilih Nomor / Rentang (Contoh: 1-50, 102, 200-210)</label>
+          <div class="bulk-range-row">
+            <input type="text" id="bulkRangeInput" class="bulk-input" placeholder="Ketik nomor / rentang...">
+            <button type="button" class="btn-bulk-primary" id="selectRangeBtn">Tandai</button>
+          </div>
+        </div>
+
+        <!-- Filter & Pencarian Khusus Bulk -->
+        <div class="bulk-filter-grid">
+          <select id="bulkFilterKdl" class="bulk-select">
+            <option value="ALL">Semua Wilayah KDL</option>
+            <option value="UNASSIGNED">Belum Masuk KDL</option>
+            <option value="KDL Pemalang">KDL Pemalang</option>
+            <option value="KDL Tegal Timur">KDL Tegal Timur</option>
+            <option value="KDL Tegal Barat">KDL Tegal Barat</option>
+          </select>
+          <input type="text" id="bulkSearchInput" class="bulk-input" placeholder="Cari nomor / nama...">
+        </div>
+
+        <div class="bulk-quick-actions">
+          <button type="button" class="btn-bulk-ghost" id="bulkSelectAllBtn">Pilih Semua Tampil</button>
+          <button type="button" class="btn-bulk-ghost muted" id="bulkClearAllBtn">Batal Pilih</button>
+        </div>
+      </div>
+
+      <!-- Daftar Peta dengan Checkbox -->
+      <div class="list-container" id="bulkTerritoryList" style="margin-bottom: 5.5rem;"></div>
+    </section>
+  </main>
+
+  <!-- Bilah Aksi Bulk Assign Melayang -->
+  <div class="bulk-action-bar" id="bulkActionBar">
+    <span style="font-size: 0.8rem; font-weight: 700;"><span id="selectedCount">0</span> dipilih</span>
+    <div style="display: flex; gap: 0.4rem; align-items: center;">
+      <select id="bulkTargetAction">
+        <optgroup label="Wilayah KDL">
+          <option value="kdl:KDL Pemalang">KDL Pemalang</option>
+          <option value="kdl:KDL Tegal Timur">KDL Tegal Timur</option>
+          <option value="kdl:KDL Tegal Barat">KDL Tegal Barat</option>
+          <option value="kdl:">Kosongkan KDL</option>
+        </optgroup>
+        <optgroup label="Tanda Khusus">
+          <option value="pw:true">Tandai Kunjungan PW</option>
+          <option value="pw:false">Hapus Kunjungan PW</option>
+          <option value="dk:true">Tandai Daerah Kelompok</option>
+          <option value="dk:false">Hapus Daerah Kelompok</option>
+        </optgroup>
+        <optgroup label="Tipe Daerah">
+          <option value="cat:Umum">Tipe: Umum</option>
+          <option value="cat:Pertokoan">Tipe: Pertokoan</option>
+          <option value="cat:Perumahan">Tipe: Perumahan</option>
+          <option value="cat:Kampung / Desa">Tipe: Kampung / Desa</option>
+        </optgroup>
+        <optgroup label="Status Pengerjaan">
+          <option value="reset:true">Reset Jadi Kosong / Tersedia</option>
+        </optgroup>
+      </select>
+      <button class="btn-sm" style="background: var(--primary); color: #fff; border: none;" id="applyBulkBtn">Terapkan</button>
+    </div>
+  </div>
+
+  <!-- Navigasi Bawah Mobile Floating Pill -->
+  <nav class="bottom-nav">
+    <button class="bnav-btn active" data-page="pageHome">
+      <svg class="ico" viewBox="0 0 24 24"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+      <span>Beranda</span>
+    </button>
+    <button class="bnav-btn" data-page="pageTerritories">
+      <svg class="ico" viewBox="0 0 24 24"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/><line x1="9" y1="3" x2="9" y2="18"/><line x1="15" y1="6" x2="15" y2="21"/></svg>
+      <span>Daftar Peta</span>
+    </button>
+    <button class="bnav-btn" data-page="pageMembers" id="bnavMembers" style="display: none;">
+      <svg class="ico" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+      <span>Anggota</span>
+    </button>
+    <button class="bnav-btn" data-page="pageBulk" id="bnavBulk" style="display: none;">
+      <svg class="ico" viewBox="0 0 24 24"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+      <span>Bulk</span>
+    </button>
+  </nav>
+
+  <!-- Modal Tambah Anggota Baru -->
+  <div class="modal-backdrop" id="addMemberModal">
+    <div class="modal">
+      <div class="modal-header">
+        <div>
+          <h3 style="font-size: 1.05rem;">Tambah Anggota Baru</h3>
+          <p style="font-size: 0.76rem; color: var(--muted); margin-top: 0.15rem;">Daftarkan akun Google untuk akses portal</p>
+        </div>
+        <button class="close-btn" id="closeAddMemberBtn">
+          <svg class="ico ico-sm" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div class="field">
+        <label>Nama Panggilan</label>
+        <input type="text" id="newMemberName" placeholder="Contoh: Budi">
+      </div>
+      <div class="field">
+        <label>Alamat Email Google</label>
+        <input type="email" id="newMemberEmail" placeholder="budi@gmail.com">
+      </div>
+      <div class="field">
+        <label>Peran Daerah (Tipe 1 — Akses Semua KDL)</label>
+        <select id="newMemberRoleDaerah">
+          <option value="">Tidak ada</option>
+          <option value="hamba_daerah">Hamba Daerah</option>
+          <option value="asisten_hamba_daerah">Asisten Hamba Daerah</option>
+          <option value="pengawas_dinas">Pengawas Dinas</option>
+          <option value="koordinator_badan_penatua">Koordinator Badan Penatua</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Penempatan KDL (Tipe 2 — Maksimal 1 KDL)</label>
+        <select id="newMemberKdl">
+          <option value="">Tidak ditempatkan di KDL</option>
+          <option value="KDL Pemalang">KDL Pemalang</option>
+          <option value="KDL Tegal Timur">KDL Tegal Timur</option>
+          <option value="KDL Tegal Barat">KDL Tegal Barat</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Jabatan di KDL (Opsional)</label>
+        <select id="newMemberRoleKdl" disabled>
+          <option value="">Anggota (Lihat Saja / View-Only)</option>
+          <option value="pengawas_kelompok">Pengawas Kelompok</option>
+          <option value="hamba_kelompok">Hamba Kelompok</option>
+          <option value="asisten_pengawas_kelompok">Asisten Pengawas Kelompok</option>
+        </select>
+      </div>
+      <button class="btn btn-primary" id="addMemberBtn">Simpan Anggota</button>
+    </div>
+  </div>
+
+  <!-- Modal Edit Anggota -->
+  <div class="modal-backdrop" id="editMemberModal">
+    <div class="modal">
+      <div class="modal-header">
+        <div>
+          <h3 style="font-size: 1.05rem;">Edit Profil & Peran</h3>
+          <p id="editMemberEmailSub" style="font-size: 0.76rem; color: var(--muted); margin-top: 0.15rem;">email@gmail.com</p>
+        </div>
+        <button class="close-btn" id="closeEditMemberBtn">
+          <svg class="ico ico-sm" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div class="field">
+        <label>Nama Panggilan</label>
+        <input type="text" id="editMemberName" placeholder="Nama panggilan">
+      </div>
+      <div class="field" id="editRoleDaerahField">
+        <label>Peran Daerah (Tipe 1 — Akses Semua KDL)</label>
+        <select id="editMemberRoleDaerah">
+          <option value="">Tidak ada</option>
+          <option value="hamba_daerah">Hamba Daerah</option>
+          <option value="asisten_hamba_daerah">Asisten Hamba Daerah</option>
+          <option value="pengawas_dinas">Pengawas Dinas</option>
+          <option value="koordinator_badan_penatua">Koordinator Badan Penatua</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Penempatan KDL (Tipe 2 — Maksimal 1 KDL)</label>
+        <select id="editMemberKdl">
+          <option value="">Tidak ditempatkan di KDL</option>
+          <option value="KDL Pemalang">KDL Pemalang</option>
+          <option value="KDL Tegal Timur">KDL Tegal Timur</option>
+          <option value="KDL Tegal Barat">KDL Tegal Barat</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Jabatan di KDL (Opsional)</label>
+        <select id="editMemberRoleKdl" disabled>
+          <option value="">Anggota (Lihat Saja / View-Only)</option>
+          <option value="pengawas_kelompok">Pengawas Kelompok</option>
+          <option value="hamba_kelompok">Hamba Kelompok</option>
+          <option value="asisten_pengawas_kelompok">Asisten Pengawas Kelompok</option>
+        </select>
+      </div>
+      <div class="btn-group" style="margin-bottom: 0;">
+        <button class="btn btn-primary" id="saveEditMemberBtn">Simpan Perubahan</button>
+        <button type="button" class="btn-danger-outline" id="deleteEditMemberBtn">Hapus Anggota</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Export PDF S-13 -->
+  <div class="modal-backdrop" id="s13Modal">
+    <div class="modal">
+      <div class="modal-header">
+        <div>
+          <h3 style="font-size: 1.05rem;">Export Catatan Daerah (S-13)</h3>
+          <p style="font-size: 0.76rem; color: var(--muted); margin-top: 0.15rem;">Cetak formulir resmi semua KDL (1 Sept – 31 Agt)</p>
+        </div>
+        <button class="close-btn" id="closeS13ModalBtn">
+          <svg class="ico ico-sm" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div class="field">
+        <label>Tahun Dinas</label>
+        <select id="s13YearSelect">
+          <option value="2026">Tahun Dinas 2026 (1 Sept 2025 – 31 Agt 2026)</option>
+          <option value="2027" selected>Tahun Dinas 2027 (1 Sept 2026 – 31 Agt 2027)</option>
+          <option value="2028">Tahun Dinas 2028 (1 Sept 2027 – 31 Agt 2028)</option>
+        </select>
+      </div>
+      <button class="btn btn-primary" id="downloadS13Btn">Download PDF S-13 (Semua KDL)</button>
+    </div>
+  </div>
+
+  <!-- Modal Filter Peta -->
+  <div class="modal-backdrop" id="filterModal">
+    <div class="modal">
+      <div class="modal-header">
+        <div>
+          <h3 style="font-size: 1.05rem;">Filter Peta Daerah</h3>
+          <p style="font-size: 0.76rem; color: var(--muted); margin-top: 0.15rem;">Pilih kombinasi KDL, tipe, dan status peta</p>
+        </div>
+        <button class="close-btn" id="closeFilterModalBtn" type="button">
+          <svg class="ico ico-sm" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+
+      <div class="field" id="filterKdlSection">
+        <label>Wilayah KDL</label>
+        <div class="fchip-row" id="filterKdlGroup">
+          <button type="button" class="fchip active" data-kdl="ALL">Semua</button>
+          <button type="button" class="fchip" data-kdl="KDL Pemalang">Pemalang</button>
+          <button type="button" class="fchip" data-kdl="KDL Tegal Timur">Tegal Timur</button>
+          <button type="button" class="fchip" data-kdl="KDL Tegal Barat">Tegal Barat</button>
+        </div>
+      </div>
+
+      <div class="field">
+        <label>Tipe Daerah</label>
+        <div class="fchip-row" id="filterTipeGroup">
+          <button type="button" class="fchip active" data-tipe="">Semua</button>
+          <button type="button" class="fchip" data-tipe="UMUM">Umum</button>
+          <button type="button" class="fchip" data-tipe="DK">Kelompok</button>
+          <button type="button" class="fchip" data-tipe="PW">KPW</button>
+        </div>
+      </div>
+
+      <div class="field">
+        <label>Status Peta</label>
+        <div class="fchip-row" id="filterStatusGroup">
+          <button type="button" class="fchip active" data-status="">Semua</button>
+          <button type="button" class="fchip" data-status="work">Aktif</button>
+          <button type="button" class="fchip" data-status="WARN">Segera Audit</button>
+          <button type="button" class="fchip" data-status="DUE">Perlu Audit</button>
+          <button type="button" class="fchip" data-status="done">Selesai</button>
+          <button type="button" class="fchip" data-status="avail">Kosong</button>
+        </div>
+      </div>
+
+      <div class="btn-group" style="margin-bottom: 0;">
+        <button type="button" class="btn btn-primary" id="applyFilterBtn">Terapkan</button>
+        <button type="button" class="btn-danger-outline" id="resetFilterModalBtn" style="color: var(--muted); border-color: var(--border);">Reset</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Detail Peta -->
+  <div class="modal-backdrop" id="detailModal">
+    <div class="modal">
+      <div class="modal-header" style="display: flex; align-items: center; justify-content: space-between; gap: 0.5rem;">
+        <div style="min-width: 0; flex: 1;">
+          <h3 id="mNama" style="font-size: 1.05rem; line-height: 1.3; word-break: break-word; margin: 0;">#1 — Nama Daerah</h3>
+        </div>
+        <div style="display: flex; align-items: center; gap: 0.45rem; flex-shrink: 0;">
+          <a id="openMyMapsBtn" href="#" target="_blank" rel="noopener noreferrer" title="Buka Google My Maps" aria-label="Buka Google My Maps" class="close-btn" style="display: none; width: auto; min-width: 34px; height: 34px; padding: 0 0.75rem; border-radius: 999px; gap: 0.35rem; color: var(--primary); background: rgba(37, 99, 235, 0.1); border: 1px solid rgba(37, 99, 235, 0.25); font-size: 0.76rem; font-weight: 600; text-decoration: none; white-space: nowrap;">
+            <svg class="ico ico-sm" viewBox="0 0 24 24" style="width: 15px; height: 15px; flex-shrink: 0;"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+            <span id="openMyMapsText">Buka My Maps</span>
+          </a>
+          <button class="close-btn" id="closeModalBtn" type="button" style="flex-shrink: 0;">
+            <svg class="ico ico-sm" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </button>
+        </div>
+      </div>
+      <div id="mapContainer" class="map-box"></div>
+
+      <div id="viewOnlyNotice" class="view-only-banner" style="display: none;">
+        <div class="vo-icon">
+          <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+        </div>
+        <div class="vo-text">
+          <strong>Mode Lihat Saja</strong>
+          <span>Hubungi Pengawas atau Hamba Kelompok untuk memperbarui data peta.</span>
+        </div>
+      </div>
+
+      <!-- Baris 1: Pemegang (2/3) & Tanggal Mulai (1/3) -->
+      <div class="holder-date-grid">
+        <div class="field">
+          <label for="fPemegang">Pemegang / Yang Mengerjakan</label>
+          <input type="text" id="fPemegang" placeholder="Kosongkan jika tersedia">
+        </div>
+        <div class="field">
+          <label for="fTglMulai">Mulai</label>
+          <input type="date" id="fTglMulai">
+        </div>
+      </div>
+
+      <!-- Baris 2: Catatan Lebih Besar -->
+      <div class="field">
+        <label for="fCatatan">Catatan</label>
+        <textarea id="fCatatan" rows="3" placeholder="Tulis catatan atau keterangan tambahan..."></textarea>
+      </div>
+
+      <!-- Panel Lipat Edit Info & Atribut Peta -->
+      <div class="attr-panel" id="attrPanel">
+        <button type="button" class="attr-toggle-btn" id="toggleAttrBtn">
+          <span>Edit Info & Atribut Peta</span>
+          <svg class="ico ico-sm" id="attrChevron" viewBox="0 0 24 24" style="transition: transform 0.2s;"><polyline points="6 9 12 15 18 9"/></svg>
+        </button>
+        <div class="attr-body" id="attrBody" style="display: none;">
+          <div class="field">
+            <label for="fNamaDaerah">Nama Daerah</label>
+            <input type="text" id="fNamaDaerah">
+          </div>
+          <div class="field-row">
+            <div class="field">
+              <label for="fKategori">Kategori</label>
+              <select id="fKategori">
+                <option value="Umum">Umum</option>
+                <option value="Pertokoan">Pertokoan</option>
+                <option value="Perumahan">Perumahan</option>
+                <option value="Kampung / Desa">Kampung / Desa</option>
+              </select>
+            </div>
+            <div class="field" id="fKdlField">
+              <label for="fKdlPeta">Wilayah KDL</label>
+              <select id="fKdlPeta">
+                <option value="">Belum diatur</option>
+                <option value="KDL Pemalang">KDL Pemalang</option>
+                <option value="KDL Tegal Timur">KDL Tegal Timur</option>
+                <option value="KDL Tegal Barat">KDL Tegal Barat</option>
+              </select>
+            </div>
+          </div>
+          <div class="field">
+            <label for="fMyMapsUrl">Link Google My Maps (Opsional)</label>
+            <input type="url" id="fMyMapsUrl" placeholder="https://www.google.com/maps/d/...">
+          </div>
+          <div style="display: flex; flex-direction: column; gap: 0.55rem; margin-top: 0.35rem;">
+            <label style="display: flex; align-items: center; gap: 0.5rem; font-size: 0.8rem; color: var(--text); text-transform: none; letter-spacing: 0; margin: 0; cursor: pointer;">
+              <input type="checkbox" id="fKunjunganPw" style="width: auto; accent-color: var(--primary);">
+              <span>Tandai sebagai Kunjungan PW</span>
+            </label>
+            <label style="display: flex; align-items: center; gap: 0.5rem; font-size: 0.8rem; color: var(--text); text-transform: none; letter-spacing: 0; margin: 0; cursor: pointer;">
+              <input type="checkbox" id="fDaerahKelompok" style="width: auto; accent-color: var(--primary);">
+              <span>Tandai sebagai Daerah Kelompok</span>
+            </label>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tombol Simpan & Kirim WA -->
+      <div class="btn-group" id="primaryActionRow" style="margin-top: 0.85rem; margin-bottom: 0;">
+        <button type="button" class="btn btn-primary" id="saveBtn">Simpan</button>
+        <button type="button" class="btn btn-wa" id="shareWaBtn">
+          <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
+          <span>Kirim WA</span>
+        </button>
+      </div>
+
+      <!-- Aksi Audit / Pengembalian -->
+      <div class="btn-group" id="holderActionRow" style="display: none; margin-top: 0.55rem; margin-bottom: 0;">
+        <button type="button" class="btn-sm" id="auditContinueBtn" style="justify-content: center; padding: 0.65rem;">Perpanjang 4 Bulan</button>
+        <button type="button" class="btn-danger-outline" id="finishBtn" style="padding: 0.65rem; font-size: 0.8rem;">Selesai & Kembalikan</button>
+      </div>
+
+      <!-- Panel Konfirmasi Tanggal Selesai -->
+      <div id="finishConfirmBox" style="display: none; margin-top: 0.65rem; padding: 0.75rem; border-radius: 12px; background: rgba(239, 68, 68, 0.08); border: 1px solid rgba(239, 68, 68, 0.25);">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.45rem;">
+          <label for="fTglSelesai" style="font-size: 0.78rem; font-weight: 600; color: #fca5a5; margin: 0;">Tanggal Selesai & Dikembalikan</label>
+          <div style="display: flex; gap: 0.35rem;">
+            <button type="button" id="setFinishYesterdayBtn" class="btn-sm" style="padding: 0.2rem 0.5rem; font-size: 0.72rem;">Kemarin</button>
+            <button type="button" id="setFinishTodayBtn" class="btn-sm" style="padding: 0.2rem 0.5rem; font-size: 0.72rem;">Hari Ini</button>
+          </div>
+        </div>
+        <div class="field">
+          <input type="date" id="fTglSelesai" style="width: 100%; margin-bottom: 0.55rem;">
+        </div>
+        <div class="btn-group" style="margin: 0;">
+          <button type="button" class="btn-sm" id="cancelFinishBtn" style="justify-content: center; padding: 0.55rem;">Batal</button>
+          <button type="button" class="btn-danger-outline" id="confirmFinishBtn" style="padding: 0.55rem; font-size: 0.8rem; background: rgba(239, 68, 68, 0.2); font-weight: 600;">Konfirmasi Selesai</button>
+        </div>
+      </div>
+
+      <!-- Riwayat Pengerjaan (Subtle & Bisa Dilipat di Paling Bawah) -->
+      <div class="subtle-history-wrap" id="subtleHistoryWrap">
+        <button type="button" class="subtle-history-bar" id="toggleHistoryBarBtn">
+          <span id="historySummaryText" style="min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">Belum ada riwayat sebelumnya.</span>
+          <svg class="ico ico-sm" id="historyChevron" viewBox="0 0 24 24" style="display: none; flex-shrink: 0; transition: transform 0.2s;"><polyline points="6 9 12 15 18 9"/></svg>
+        </button>
+        <div id="historyDrawer" style="display: none; margin-top: 0.45rem;">
+          <div style="display: flex; justify-content: flex-end; margin-bottom: 0.35rem;">
+            <button type="button" class="btn-reset-mini" id="toggleEditHistoryBtn" style="display: none;">Kelola Riwayat</button>
+          </div>
+          <div id="historyList" class="history-list"></div>
+        </div>
+      </div>
+
+    </div><!-- penutup .modal milik detailModal -->
+  </div><!-- penutup #detailModal -->
+
+  <!-- Modal Notifikasi In-App -->
+  <div class="modal-backdrop" id="notifModal">
+    <div class="modal">
+      <div class="modal-header">
+        <div>
+          <h3 style="font-size: 1.05rem;">Notifikasi Penting</h3>
+          <p id="notifSubtitle" style="font-size: 0.76rem; color: var(--muted); margin-top: 0.15rem;">Ringkasan kartu yang perlu perhatian</p>
+        </div>
+        <button class="close-btn" id="closeNotifModalBtn" type="button">
+          <svg class="ico ico-sm" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+
+      <div id="notifListContainer" style="display: flex; flex-direction: column; gap: 0.5rem; max-height: 60vh; overflow-y: auto;"></div>
+
+      <button type="button" class="btn btn-primary" id="notifViewAllDueBtn" style="margin-top: 0.85rem; display: none;">
+        Lihat Semua di Daftar Peta
+      </button>
+    </div>
+  </div>
+
+  <script>
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("./sw.js").catch(() => {});
+    }
+    let deferredPrompt;
+    const installBtn = document.getElementById("installPwaBtn");
+    window.addEventListener("beforeinstallprompt", (e) => {
+      e.preventDefault();
+      deferredPrompt = e;
+      installBtn.style.display = "inline-flex";
+    });
+    installBtn.addEventListener("click", async () => {
+      if (!deferredPrompt) return;
+      deferredPrompt.prompt();
+      await deferredPrompt.userChoice;
+      deferredPrompt = null;
+      installBtn.style.display = "none";
+    });
+  </script>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script type="module" src="js/app.js"></script>
+  <script>
+    const switchDesktopBtn = document.getElementById("switchDesktopBtn");
+
+    function checkDesktopButtonVisibility() {
+      const viewportWidth = Math.max(window.innerWidth || 0, document.documentElement.clientWidth || 0);
+      if (switchDesktopBtn) {
+        switchDesktopBtn.style.display = viewportWidth >= 1024 ? "inline-flex" : "none";
+      }
+    }
+
+    checkDesktopButtonVisibility();
+    window.addEventListener("resize", checkDesktopButtonVisibility);
+
+    switchDesktopBtn?.addEventListener("click", () => {
+      sessionStorage.removeItem("forceMode");
+      sessionStorage.setItem("forceMode", "desktop");
+      window.location.replace("desktop.html" + window.location.search);
+    });
+  </script>
+</body>
+</html>

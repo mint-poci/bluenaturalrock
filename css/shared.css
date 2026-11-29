@@ -1,0 +1,258 @@
+/* Shared Enterprise Polish: Toasts, Dialogs, Skeleton, Offline Pill, Dark Map Tiles */
+
+.terita-toast-stack {
+  position: fixed;
+  bottom: 1.25rem;
+  right: 1.25rem;
+  z-index: 9500;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  max-width: min(380px, calc(100vw - 2rem));
+  pointer-events: none;
+}
+
+@media (max-width: 767px) {
+  .terita-toast-stack {
+    bottom: 5.5rem;
+    right: 50%;
+    transform: translateX(50%);
+    width: calc(100vw - 1.5rem);
+  }
+}
+
+.terita-toast {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.7rem 0.9rem;
+  border-radius: 14px;
+  background: var(--glass-strong, rgba(255, 255, 255, 0.94));
+  backdrop-filter: blur(18px) saturate(180%);
+  -webkit-backdrop-filter: blur(18px) saturate(180%);
+  border: 1px solid var(--glass-border, rgba(226, 232, 240, 0.9));
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.16);
+  color: var(--text, #0f172a);
+  font-size: 0.82rem;
+  font-weight: 600;
+  animation: teritaToastIn 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.terita-toast.is-leaving {
+  opacity: 0;
+  transform: translateY(6px);
+}
+
+.terita-toast-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.terita-toast.is-success .terita-toast-icon { color: var(--success, #10b981); }
+.terita-toast.is-warning .terita-toast-icon { color: var(--warning, #f59e0b); }
+.terita-toast.is-error .terita-toast-icon { color: var(--danger, #ef4444); }
+.terita-toast.is-info .terita-toast-icon { color: var(--primary, #2563eb); }
+
+.terita-toast-msg {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.35;
+}
+
+.terita-toast-action {
+  border: none;
+  background: var(--primary, #2563eb);
+  color: #ffffff;
+  font-size: 0.74rem;
+  font-weight: 700;
+  padding: 0.32rem 0.65rem;
+  border-radius: 8px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+@keyframes teritaToastIn {
+  from { opacity: 0; transform: translateY(10px) scale(0.97); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+/* Custom Glass Confirm & Alert Dialog */
+.terita-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 9600;
+  background: rgba(15, 23, 42, 0.48);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+}
+
+.terita-dialog-card {
+  width: 100%;
+  max-width: 390px;
+  background: var(--glass-strong, #ffffff);
+  border: 1px solid var(--glass-border, #e2e8f0);
+  border-radius: 18px;
+  padding: 1.25rem 1.35rem;
+  box-shadow: 0 22px 54px rgba(15, 23, 42, 0.24);
+  animation: teritaToastIn 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.terita-dialog-title {
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--text, #0f172a);
+  margin-bottom: 0.45rem;
+}
+
+.terita-dialog-message {
+  font-size: 0.84rem;
+  color: var(--muted, #64748b);
+  line-height: 1.5;
+  margin-bottom: 1.15rem;
+}
+
+.terita-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
+.terita-dialog-confirm.is-primary {
+  background: var(--primary, #2563eb);
+  color: #ffffff;
+  border-color: var(--primary, #2563eb);
+}
+
+.terita-dialog-confirm.is-danger {
+  background: var(--danger, #ef4444);
+  color: #ffffff;
+  border-color: var(--danger, #ef4444);
+}
+
+/* Offline Status Pill */
+.net-pill {
+  display: none;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.28rem 0.65rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  background: rgba(245, 158, 11, 0.14);
+  color: var(--warning, #d97706);
+  border: 1px solid rgba(245, 158, 11, 0.32);
+  white-space: nowrap;
+}
+
+.net-pill-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+/* Boot Skeleton Screen */
+.app-boot-skeleton {
+  position: fixed;
+  inset: 0;
+  z-index: 9000;
+  background: var(--bg-mesh, #eef2f9);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.9rem;
+  transition: opacity 0.22s ease;
+}
+
+.app-boot-skeleton.is-hidden {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.boot-logo-pulse {
+  width: 56px;
+  height: 56px;
+  border-radius: 16px;
+  background: rgba(37, 99, 235, 0.12);
+  border: 1px solid rgba(37, 99, 235, 0.25);
+  color: var(--primary, #2563eb);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  animation: bootPulse 1.4s ease-in-out infinite;
+}
+
+.boot-text {
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--muted, #64748b);
+}
+
+@keyframes bootPulse {
+  0%, 100% { transform: scale(1); opacity: 0.9; }
+  50% { transform: scale(1.05); opacity: 1; }
+}
+
+/* Smooth Page Transitions */
+main > section {
+  animation: pageFadeIn 0.16s ease-out;
+}
+
+@keyframes pageFadeIn {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* Dark Mode Comfortable Map Tiles */
+[data-theme="dark"] .leaflet-tile-pane {
+  filter: brightness(0.84) invert(1) contrast(1.04) hue-rotate(195deg) saturate(0.42);
+}
+
+[data-theme="dark"] .leaflet-container {
+  background: #0f172a;
+}
+
+/* Due / Expiration Info Pill */
+.due-info-pill {
+  display: none;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.45rem 0.7rem;
+  border-radius: 10px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  margin-top: -0.2rem;
+  margin-bottom: 0.7rem;
+  line-height: 1.35;
+}
+
+.due-info-pill.is-ok {
+  background: rgba(37, 99, 235, 0.09);
+  color: var(--primary, #2563eb);
+  border: 1px solid rgba(37, 99, 235, 0.22);
+}
+
+.due-info-pill.is-warn {
+  background: rgba(245, 158, 11, 0.12);
+  color: #b45309;
+  border: 1px solid rgba(245, 158, 11, 0.3);
+}
+
+[data-theme="dark"] .due-info-pill.is-warn {
+  color: #fbbf24;
+}
+
+.due-info-pill.is-due {
+  background: rgba(239, 68, 68, 0.11);
+  color: var(--danger, #ef4444);
+  border: 1px solid rgba(239, 68, 68, 0.28);
+}

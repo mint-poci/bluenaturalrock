@@ -35,15 +35,23 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Terita">
   <link rel="manifest" href="manifest.json">
-  <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='112' fill='%232563eb'/%3E%3Cpath d='M128 160l85-32 86 32 85-32v224l-85 32-86-32-85 32V160z' fill='none' stroke='%23ffffff' stroke-width='28' stroke-linejoin='round'/%3E%3Cpath d='M213 128v224M299 160v224' stroke='%23ffffff' stroke-width='28'/%3E%3C/svg%3E">
+  <link rel="icon" type="image/png" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <title>Terita — Portal Peta Daerah</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="css/shared.css" />
   <link rel="stylesheet" href="css/style.css" />
 </head>
 <body>
+  <div id="appBootSkeleton" class="app-boot-skeleton" aria-hidden="true">
+    <div class="boot-logo-pulse">
+      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/><line x1="9" y1="3" x2="9" y2="18"/><line x1="15" y1="6" x2="15" y2="21"/></svg>
+    </div>
+    <div class="boot-text">Memuat Terita...</div>
+  </div>
 
   <nav class="top-nav">
     <div class="brand">
@@ -51,6 +59,7 @@
       <span id="headerTitle">Terita</span>
     </div>
     <div class="nav-actions">
+      <span class="net-pill" id="netStatusPill"><span class="net-pill-dot"></span>Offline</span>
       <button class="btn-sm" id="switchDesktopBtn" style="display: none; background: rgba(37, 99, 235, 0.12); color: var(--primary); border-color: rgba(37, 99, 235, 0.25);">
         <svg class="ico ico-sm" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2" ry="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
         <span>Desktop</span>
@@ -292,7 +301,7 @@
       <div class="modal-header">
         <div>
           <h3 style="font-size: 1.05rem;">Tambah Anggota Baru</h3>
-          <p style="font-size: 0.76rem; color: var(--muted); margin-top: 0.15rem;">Daftarkan akun Google untuk akses portal</p>
+          <p style="font-size: 0.76rem; color: var(--muted); margin-top: 0.15rem;">Daftarkan akun untuk akses portal</p>
         </div>
         <button class="close-btn" id="closeAddMemberBtn">
           <svg class="ico ico-sm" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
@@ -303,11 +312,25 @@
         <input type="text" id="newMemberName" placeholder="Contoh: Budi">
       </div>
       <div class="field">
-        <label>Alamat Email Google</label>
+        <label>Alamat Email</label>
         <input type="email" id="newMemberEmail" placeholder="budi@gmail.com">
       </div>
       <div class="field">
-        <label>Peran Daerah (Tipe 1 — Akses Semua KDL)</label>
+        <label>Metode Masuk</label>
+        <select id="newMemberAuthType">
+          <option value="google">Akun Google (Tanpa Password)</option>
+          <option value="password">Email Non-Google (Buat Password Sementara)</option>
+        </select>
+      </div>
+      <div class="field" id="newMemberPasswordWrap" style="display: none;">
+        <label>Password Sementara (Minimal 6 karakter)</label>
+        <div style="display: flex; gap: 0.45rem;">
+          <input type="text" id="newMemberPassword" placeholder="Masukkan password sementara" autocomplete="off" style="flex: 1;">
+          <button type="button" class="btn-sm" id="genTempPassBtn" title="Buat Password Acak" style="flex-shrink: 0;">Acak</button>
+        </div>
+      </div>
+      <div class="field">
+        <label>Peran Daerah</label>
         <select id="newMemberRoleDaerah">
           <option value="">Tidak ada</option>
           <option value="hamba_daerah">Hamba Daerah</option>
@@ -317,7 +340,7 @@
         </select>
       </div>
       <div class="field">
-        <label>Penempatan KDL (Tipe 2 — Maksimal 1 KDL)</label>
+        <label>Penempatan KDL</label>
         <select id="newMemberKdl">
           <option value="">Tidak ditempatkan di KDL</option>
           <option value="KDL Pemalang">KDL Pemalang</option>
@@ -326,9 +349,9 @@
         </select>
       </div>
       <div class="field">
-        <label>Jabatan di KDL (Opsional)</label>
+        <label>Penugasan di KDL</label>
         <select id="newMemberRoleKdl" disabled>
-          <option value="">Anggota (Lihat Saja / View-Only)</option>
+          <option value="">Anggota</option>
           <option value="pengawas_kelompok">Pengawas Kelompok</option>
           <option value="hamba_kelompok">Hamba Kelompok</option>
           <option value="asisten_pengawas_kelompok">Asisten Pengawas Kelompok</option>
@@ -355,7 +378,7 @@
         <input type="text" id="editMemberName" placeholder="Nama panggilan">
       </div>
       <div class="field" id="editRoleDaerahField">
-        <label>Peran Daerah (Tipe 1 — Akses Semua KDL)</label>
+        <label>Peran Daerah</label>
         <select id="editMemberRoleDaerah">
           <option value="">Tidak ada</option>
           <option value="hamba_daerah">Hamba Daerah</option>
@@ -365,7 +388,7 @@
         </select>
       </div>
       <div class="field">
-        <label>Penempatan KDL (Tipe 2 — Maksimal 1 KDL)</label>
+        <label>Penempatan KDL</label>
         <select id="editMemberKdl">
           <option value="">Tidak ditempatkan di KDL</option>
           <option value="KDL Pemalang">KDL Pemalang</option>
@@ -374,9 +397,9 @@
         </select>
       </div>
       <div class="field">
-        <label>Jabatan di KDL (Opsional)</label>
+        <label>Penugasan di KDL</label>
         <select id="editMemberRoleKdl" disabled>
-          <option value="">Anggota (Lihat Saja / View-Only)</option>
+          <option value="">Anggota</option>
           <option value="pengawas_kelompok">Pengawas Kelompok</option>
           <option value="hamba_kelompok">Hamba Kelompok</option>
           <option value="asisten_pengawas_kelompok">Asisten Pengawas Kelompok</option>
@@ -403,13 +426,18 @@
       </div>
       <div class="field">
         <label>Tahun Dinas</label>
-        <select id="s13YearSelect">
-          <option value="2026">Tahun Dinas 2026 (1 Sept 2025 – 31 Agt 2026)</option>
-          <option value="2027" selected>Tahun Dinas 2027 (1 Sept 2026 – 31 Agt 2027)</option>
-          <option value="2028">Tahun Dinas 2028 (1 Sept 2027 – 31 Agt 2028)</option>
+        <select id="s13YearSelect"></select>
+      </div>
+      <div class="field">
+        <label>Cakupan Wilayah KDL</label>
+        <select id="s13KdlSelect">
+          <option value="ALL">Semua KDL</option>
+          <option value="KDL Pemalang">KDL Pemalang</option>
+          <option value="KDL Tegal Timur">KDL Tegal Timur</option>
+          <option value="KDL Tegal Barat">KDL Tegal Barat</option>
         </select>
       </div>
-      <button class="btn btn-primary" id="downloadS13Btn">Download PDF S-13 (Semua KDL)</button>
+      <button class="btn btn-primary" id="downloadS13Btn">Download PDF S-13</button>
     </div>
   </div>
 
@@ -505,6 +533,8 @@
           <input type="date" id="fTglMulai">
         </div>
       </div>
+
+      <div id="fDueInfo" class="due-info-pill"></div>
 
       <!-- Baris 2: Catatan Lebih Besar -->
       <div class="field">
@@ -631,25 +661,38 @@
     </div>
   </div>
 
-  <script>
-    if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("./sw.js").catch(() => {});
-    }
-    let deferredPrompt;
-    const installBtn = document.getElementById("installPwaBtn");
-    window.addEventListener("beforeinstallprompt", (e) => {
-      e.preventDefault();
-      deferredPrompt = e;
-      installBtn.style.display = "inline-flex";
-    });
-    installBtn.addEventListener("click", async () => {
-      if (!deferredPrompt) return;
-      deferredPrompt.prompt();
-      await deferredPrompt.userChoice;
-      deferredPrompt = null;
-      installBtn.style.display = "none";
-    });
-  </script>
+  <!-- Modal Update Password (Password Sementara) -->
+  <div class="modal-backdrop" id="updatePasswordModal" style="z-index: 2100;">
+    <div class="modal" style="max-width: 420px;">
+      <div class="modal-header">
+        <div>
+          <h3 style="font-size: 1.05rem;">Update Password</h3>
+          <p style="font-size: 0.76rem; color: var(--muted); margin-top: 0.15rem;">Akun Anda masih memakai password sementara. Perbarui sekarang agar lebih aman.</p>
+        </div>
+        <button class="close-btn" id="closeUpdatePasswordBtn" type="button" aria-label="Tutup">
+          <svg class="ico ico-sm" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <form id="updatePasswordForm">
+        <div class="field" id="updCurrentPasswordWrap" style="display: none;">
+          <label for="updCurrentPassword">Password Saat Ini</label>
+          <input type="password" id="updCurrentPassword" placeholder="Masukkan password saat ini" autocomplete="current-password">
+        </div>
+        <div class="field">
+          <label for="updNewPassword">Password Baru (Minimal 6 karakter)</label>
+          <input type="password" id="updNewPassword" placeholder="Masukkan password baru" minlength="6" required autocomplete="new-password">
+        </div>
+        <div class="field">
+          <label for="updConfirmPassword">Konfirmasi Password Baru</label>
+          <input type="password" id="updConfirmPassword" placeholder="Ulangi password baru" minlength="6" required autocomplete="new-password">
+        </div>
+        <div class="btn-group" style="margin-bottom: 0;">
+          <button type="button" class="btn-sm" id="laterUpdatePasswordBtn" style="justify-content: center;">Nanti Saja</button>
+          <button type="submit" class="btn btn-primary" id="saveUpdatePasswordBtn">Simpan Password</button>
+        </div>
+      </form>
+    </div>
+  </div>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>

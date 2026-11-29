@@ -1,23 +1,54 @@
 import { onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 import { ref, onValue, update, push, set, remove, get } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
-import { SUPER_ADMIN, auth, db } from "./firebase-config.js";
+import {
+  SUPER_ADMIN,
+  auth,
+  db,
+  createMemberAuthAccount,
+  updateCurrentUserPassword
+} from "./firebase-config.js";
 import { generateS13Pdf } from "./s13-export.js";
-
-const TIPE1_LABELS = {
-  hamba_daerah: "Hamba Daerah",
-  asisten_hamba_daerah: "Asisten Hamba Daerah",
-  pengawas_dinas: "Pengawas Dinas",
-  koordinator_badan_penatua: "Koordinator Badan Penatua"
-};
-
-const TIPE2_LABELS = {
-  pengawas_kelompok: "Pengawas Kelompok",
-  hamba_kelompok: "Hamba Kelompok",
-  asisten_pengawas_kelompok: "Asisten Pengawas Kelompok"
-};
-
-const KDL_LIST = ["KDL Pemalang", "KDL Tegal Timur", "KDL Tegal Barat"];
-const WELCOME_WEBHOOK_URL = "https://script.google.com/macros/s/AKfycbzeUTW8a2VnDdj9qakYhyOiwZFtI3AakLMpLIV1KqBl9mGxtTRntneLUsJj7iWlxmCpbQ/exec";
+import {
+  TIPE1_LABELS,
+  TIPE2_LABELS,
+  KDL_LIST,
+  WELCOME_WEBHOOK_URL,
+  escapeHtml,
+  safeHttpUrl,
+  emailToKey,
+  getLocalDateStr,
+  formatDateDDMMYYYY,
+  formatIndoTimestamp,
+  getTimeGreeting,
+  normalizeMember,
+  isLeaderRoleKdl,
+  getKdlLeader,
+  cleanTerritoryName,
+  formatShortKdl,
+  getInitials,
+  formatMemberHeadline,
+  addFourMonths,
+  isAuditDue,
+  isAuditWarning,
+  isAuditAttention,
+  isWorkedTerritory,
+  getDueStatusInfo,
+  sortByTerritoryNumber,
+  populateServiceYearSelect,
+  debounce,
+  withButtonLock
+} from "./core.js";
+import {
+  showToast,
+  showAlert,
+  showConfirm,
+  hideBootSkeleton,
+  initNetworkStatusPill,
+  registerPwa,
+  initModalDismissals,
+  bindMemberAuthTypeControls,
+  initUpdatePasswordPrompt
+} from "./ui.js";
 
 let currentUser = null;
 let currentProfile = { name: "Eden", role_daerah: "hamba_daerah", kdl: "", role_kdl: "" };
@@ -51,108 +82,10 @@ function isDesktopViewport() {
   return window.innerWidth >= 1024;
 }
 
-function emailToKey(email) {
-  return email.toLowerCase().trim().replace(/\./g, ",");
-}
-
-// Helper format tanggal lokal YYYY-MM-DD (menghindari bug pergeseran jam UTC)
-function getLocalDateStr(offsetDays = 0) {
-  const d = new Date();
-  d.setDate(d.getDate() + offsetDays);
-  const year = d.getFullYear();
-  const month = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-}
-
-function shiftDateStr(dateStr, offsetDays) {
-  if (!dateStr) return "";
-  const [y, m, d] = dateStr.split("-").map(Number);
-  const dt = new Date(y, m - 1, d + offsetDays);
-  return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
-}
-
-function formatDateDDMMYYYY(dateStr) {
-  if (!dateStr) return "-";
-  const clean = String(dateStr).trim().split("T")[0];
-  const parts = clean.split("-");
-  if (parts.length !== 3) return dateStr;
-  return `${parts[2]}/${parts[1]}/${parts[0]}`;
-}
-
-function normalizeMember(m) {
-  let roleDaerah = m.role_daerah || "";
-  if (!roleDaerah && m.role) {
-    if (m.role === "hamba_daerah") roleDaerah = "hamba_daerah";
-    else if (m.role === "asisten") roleDaerah = "asisten_hamba_daerah";
-  }
-  const kdl = KDL_LIST.includes(m.kdl) ? m.kdl : "";
-  const roleKdl = kdl ? (m.role_kdl || "") : "";
-  return { ...m, role_daerah: roleDaerah, kdl, role_kdl: roleKdl };
-}
-
-function isLeaderRoleKdl(roleKdl) {
-  return roleKdl === "pengawas_kelompok" || roleKdl === "hamba_kelompok";
-}
-
-function getKdlLeader(kdl, excludeEmail = "") {
-  if (!kdl) return null;
-  const targetEmail = excludeEmail.toLowerCase().trim();
-  for (const raw of Object.values(allMembers)) {
-    const m = normalizeMember(raw);
-    if (m.email.toLowerCase().trim() === targetEmail) continue;
-    if (m.kdl === kdl && isLeaderRoleKdl(m.role_kdl)) return m;
-  }
-  return null;
-}
-
-function getTimeGreeting() {
-  const h = new Date().getHours();
-  if (h < 11) return "Selamat pagi,";
-  if (h < 15) return "Selamat siang,";
-  if (h < 18) return "Selamat sore,";
-  return "Selamat malam,";
-}
-
-function cleanTerritoryName(t) {
-  return String(t.nama ?? "").trim() || `Daerah ${t.nomor || ""}`;
-}
-
-function formatShortKdl(kdl) {
-  return (kdl || "Belum diatur").replace(/^KDL\s+/i, "");
-}
-
-function getInitials(name) {
-  const clean = (name || "?").trim();
-  const parts = clean.split(/\s+/);
-  if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
-  return clean.slice(0, 2).toUpperCase();
-}
-
-function formatMemberHeadline(m) {
-  const roles = [];
-  if (TIPE1_LABELS[m.role_daerah]) roles.push(TIPE1_LABELS[m.role_daerah]);
-  if (m.kdl && TIPE2_LABELS[m.role_kdl]) roles.push(TIPE2_LABELS[m.role_kdl]);
-
-  const roleStr = roles.join(" | ");
-  if (roleStr && m.kdl) return `${roleStr} • ${formatShortKdl(m.kdl)}`;
-  if (roleStr) return roleStr;
-  if (m.kdl) return `Anggota • ${formatShortKdl(m.kdl)}`;
-  return "Belum diatur";
-}
-
-function formatIndoTimestamp(isoStr) {
-  if (!isoStr) return "-";
-  const d = new Date(isoStr);
-  if (isNaN(d.getTime())) return isoStr;
-  return d.toLocaleString("id-ID", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit"
-  }).replace(".", ":");
-}
+registerPwa({ installBtnId: "installPwaBtn" });
+initNetworkStatusPill();
+initModalDismissals();
+bindMemberAuthTypeControls();
 
 // === AUTH & INISIALISASI ===
 onAuthStateChanged(auth, async (user) => {
@@ -170,7 +103,8 @@ onAuthStateChanged(auth, async (user) => {
       currentProfile = { email: userEmail, name: "Eden", role_daerah: "hamba_daerah", kdl: "", role_kdl: "" };
       await set(ref(db, `users/${userKey}`), currentProfile);
     } else {
-      alert("Maaf, email Anda (" + user.email + ") belum terdaftar. Hubungi Hamba Daerah.");
+      hideBootSkeleton();
+      await showAlert(`Maaf, email Anda (${user.email}) belum terdaftar. Hubungi Hamba Daerah.`, "Akses Ditolak");
       await signOut(auth);
       window.location.href = "index.html";
       return;
@@ -185,17 +119,19 @@ onAuthStateChanged(auth, async (user) => {
     currentProfile.role_daerah === "hamba_daerah" ||
     currentProfile.role_daerah === "asisten_hamba_daerah"
   );
-  const hasKdlEditRole = Boolean(currentProfile.kdl && TIPE2_LABELS[currentProfile.role_kdl]);
+  const hasKdlEditRole = Boolean(currentProfile.kdl && isLeaderRoleKdl(currentProfile.role_kdl));
   canEditTerritory = hasTipe1Access || hasKdlEditRole;
 
   if (!hasTipe1Access && !currentProfile.kdl) {
-    alert("Akun Anda belum ditempatkan di KDL mana pun. Hubungi Hamba Daerah.");
+    hideBootSkeleton();
+    await showAlert("Akun Anda belum ditempatkan di KDL mana pun. Hubungi Hamba Daerah.", "Belum Ditempatkan");
     await signOut(auth);
     window.location.href = "index.html";
     return;
   }
 
   document.body.style.display = "flex";
+  hideBootSkeleton();
   document.getElementById("greetingTime").textContent = getTimeGreeting();
   document.getElementById("greetingName").textContent = currentProfile.name || user.email.split("@")[0];
 
@@ -238,6 +174,15 @@ onAuthStateChanged(auth, async (user) => {
 
   listenMembers();
   listenTerritories();
+  initUpdatePasswordPrompt({
+    currentProfile,
+    currentUser: user,
+    db,
+    ref,
+    update,
+    updateCurrentUserPassword,
+    emailToKey
+  });
 
   const urlParams = new URLSearchParams(window.location.search);
   if (urlParams.get("filter") === "due") {
@@ -248,45 +193,6 @@ onAuthStateChanged(auth, async (user) => {
 function isMyTerritory(t) {
   if (hasTipe1Access) return true;
   return Boolean(currentProfile.kdl) && (t.kdl || "") === currentProfile.kdl;
-}
-
-// Siklus Audit 4 Bulan + Pengingat Awal 3,5 Bulan (H-14 sebelum jatuh tempo)
-function addFourMonths(dateStr) {
-  if (!dateStr) return "";
-  const [y, m, day] = dateStr.split("-").map(Number);
-  const d = new Date(y, m - 1 + 4, day);
-  if (d.getDate() !== day) {
-    d.setDate(0);
-  }
-  const year = d.getFullYear();
-  const month = String(d.getMonth() + 1).padStart(2, "0");
-  const dt = String(d.getDate()).padStart(2, "0");
-  return `${year}-${month}-${dt}`;
-}
-
-function isAuditDue(t) {
-  if (!t.pemegang || !t.jatuh_tempo_audit) return false;
-  const today = getLocalDateStr(0);
-  return t.jatuh_tempo_audit <= today;
-}
-
-function isAuditWarning(t) {
-  if (!t.pemegang || !t.jatuh_tempo_audit) return false;
-  if (isAuditDue(t)) return false;
-  const today = getLocalDateStr(0);
-  const warnStart = shiftDateStr(t.jatuh_tempo_audit, -14);
-  return today >= warnStart && today < t.jatuh_tempo_audit;
-}
-
-function isAuditAttention(t) {
-  return isAuditDue(t) || isAuditWarning(t);
-}
-
-// Peta dianggap "Dikerjakan" jika sedang dipegang ATAU sudah punya riwayat pengerjaan
-function isWorkedTerritory(t) {
-  const hasActiveHolder = Boolean(t.pemegang && t.pemegang.trim() !== "");
-  const hasHistory = Boolean(t.riwayat && Object.keys(t.riwayat).length > 0);
-  return hasActiveHolder || hasHistory;
 }
 
 // === KELOLA ANGGOTA ===
@@ -313,16 +219,17 @@ function renderMembers() {
   listEl.innerHTML = membersArr.map(m => {
     const displayName = m.name || m.email.split("@")[0];
     const headline = formatMemberHeadline(m);
+    const emailAttr = escapeHtml(m.email).replace(/'/g, "&#39;");
 
     return `
-      <div class="member-row" onclick="openEditMemberModal('${m.email}')">
-        <div class="member-avatar">${getInitials(displayName)}</div>
+      <div class="member-row" onclick="openEditMemberModal('${emailAttr}')">
+        <div class="member-avatar">${escapeHtml(getInitials(displayName))}</div>
         <div class="member-info">
           <div class="member-name-row">
-            <span class="member-name">${displayName}</span>
+            <span class="member-name">${escapeHtml(displayName)}</span>
           </div>
-          <div class="member-headline">${headline}</div>
-          <div class="member-email">${m.email}</div>
+          <div class="member-headline">${escapeHtml(headline)}</div>
+          <div class="member-email">${escapeHtml(m.email)}</div>
         </div>
         <svg class="ico ico-sm" style="color: var(--muted);" viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg>
       </div>
@@ -338,7 +245,7 @@ function syncRoleKdlOptions(kdlSelectEl, roleKdlSelectEl, excludeEmail = "") {
     return;
   }
 
-  const leader = getKdlLeader(chosenKdl, excludeEmail);
+  const leader = getKdlLeader(allMembers, chosenKdl, excludeEmail);
   const optPengawas = roleKdlSelectEl.querySelector('option[value="pengawas_kelompok"]');
   const optHamba = roleKdlSelectEl.querySelector('option[value="hamba_kelompok"]');
 
@@ -379,18 +286,24 @@ document.getElementById("closeAddMemberBtn")?.addEventListener("click", () => {
   document.getElementById("addMemberModal").style.display = "none";
 });
 
-document.getElementById("addMemberBtn")?.addEventListener("click", async () => {
+document.getElementById("addMemberBtn")?.addEventListener("click", async (e) => {
+  const btn = e.currentTarget;
   const email = document.getElementById("newMemberEmail").value.trim().toLowerCase();
   const name = document.getElementById("newMemberName").value.trim();
+  const authType = document.getElementById("newMemberAuthType")?.value || "google";
+  const tempPassword = document.getElementById("newMemberPassword")?.value || "";
   const roleDaerah = document.getElementById("newMemberRoleDaerah").value;
   const kdl = document.getElementById("newMemberKdl").value;
   const roleKdl = kdl ? document.getElementById("newMemberRoleKdl").value : "";
 
-  if (!email) return alert("Masukkan alamat email anggota.");
-  if (!roleDaerah && !kdl) return alert("Pilih minimal Peran Daerah (Tipe 1) atau Penempatan KDL (Tipe 2).");
+  if (!email) return showToast("Masukkan alamat email anggota.", "warning");
+  if (authType === "password" && tempPassword.length < 6) {
+    return showToast("Password sementara minimal 6 karakter.", "warning");
+  }
+  if (!roleDaerah && !kdl) return showToast("Pilih minimal Peran Daerah atau Penempatan KDL.", "warning");
   if (kdl && isLeaderRoleKdl(roleKdl)) {
-    const conflict = getKdlLeader(kdl, email);
-    if (conflict) return alert(`${kdl} sudah memiliki ${TIPE2_LABELS[conflict.role_kdl]} (${conflict.name || conflict.email}).`);
+    const conflict = getKdlLeader(allMembers, kdl, email);
+    if (conflict) return showAlert(`${kdl} sudah memiliki ${TIPE2_LABELS[conflict.role_kdl]} (${conflict.name || conflict.email}).`, "Posisi Sudah Terisi");
   }
 
   const finalName = name || email.split("@")[0];
@@ -399,30 +312,51 @@ document.getElementById("addMemberBtn")?.addEventListener("click", async () => {
     name: finalName,
     role_daerah: roleDaerah,
     kdl,
-    role_kdl: roleKdl
+    role_kdl: roleKdl,
+    auth_type: authType,
+    must_change_password: authType === "password"
   };
 
-  await set(ref(db, `users/${emailToKey(email)}`), newMemberData);
-  document.getElementById("addMemberModal").style.display = "none";
+  await withButtonLock(btn, async () => {
+    let authInfo = { created: false, alreadyExists: false };
+    if (authType === "password") {
+      try {
+        authInfo = await createMemberAuthAccount(email, tempPassword);
+      } catch (err) {
+        await showAlert(`Gagal membuat akun login Firebase (${err?.code || err?.message || "error"}).`, "Gagal Mendaftarkan Akun");
+        return;
+      }
+    }
 
-  // Kirim email selamat datang otomatis di latar belakang
-  if (WELCOME_WEBHOOK_URL && WELCOME_WEBHOOK_URL.startsWith("https://")) {
-    const roleSummary = formatMemberHeadline(normalizeMember(newMemberData));
-    fetch(WELCOME_WEBHOOK_URL, {
-      method: "POST",
-      mode: "no-cors",
-      headers: { "Content-Type": "text/plain" },
-      body: JSON.stringify({
-        action: "welcome_member",
-        email,
-        name: finalName,
-        role_summary: roleSummary
-      })
-    }).catch(() => {});
-  }
+    await set(ref(db, `users/${emailToKey(email)}`), newMemberData);
+    document.getElementById("addMemberModal").style.display = "none";
+
+    if (authInfo.alreadyExists) {
+      showToast(`Anggota ${finalName} disimpan (email sudah terdaftar di Firebase Auth).`, "info");
+    } else {
+      showToast(`Anggota ${finalName} berhasil ditambahkan.`, "success");
+    }
+
+    if (WELCOME_WEBHOOK_URL && WELCOME_WEBHOOK_URL.startsWith("https://")) {
+      const roleSummary = formatMemberHeadline(normalizeMember(newMemberData));
+      fetch(WELCOME_WEBHOOK_URL, {
+        method: "POST",
+        mode: "no-cors",
+        headers: { "Content-Type": "text/plain" },
+        body: JSON.stringify({
+          action: "welcome_member",
+          email,
+          name: finalName,
+          role_summary: roleSummary,
+          auth_type: authType,
+          temp_password: authType === "password" ? tempPassword : ""
+        })
+      }).catch(() => {});
+    }
+  });
 });
 
-window.openEditMemberModal = function(email) {
+window.openEditMemberModal = function (email) {
   if (!hasTipe1Access) return;
   const key = emailToKey(email);
   const raw = allMembers[key];
@@ -460,39 +394,62 @@ document.getElementById("closeEditMemberBtn")?.addEventListener("click", () => {
   editingMemberEmail = null;
 });
 
-document.getElementById("saveEditMemberBtn")?.addEventListener("click", async () => {
+document.getElementById("saveEditMemberBtn")?.addEventListener("click", async (e) => {
   if (!hasTipe1Access || !editingMemberEmail) return;
+  const btn = e.currentTarget;
   const isSuper = editingMemberEmail.toLowerCase() === SUPER_ADMIN;
   const name = document.getElementById("editMemberName").value.trim() || editingMemberEmail.split("@")[0];
   const roleDaerah = isSuper ? "hamba_daerah" : document.getElementById("editMemberRoleDaerah").value;
   const kdl = document.getElementById("editMemberKdl").value;
   const roleKdl = kdl ? document.getElementById("editMemberRoleKdl").value : "";
 
-  if (!roleDaerah && !kdl) return alert("Pilih minimal Peran Daerah (Tipe 1) atau Penempatan KDL (Tipe 2).");
+  if (!roleDaerah && !kdl) return showToast("Pilih minimal Peran Daerah atau Penempatan KDL.", "warning");
   if (kdl && isLeaderRoleKdl(roleKdl)) {
-    const conflict = getKdlLeader(kdl, editingMemberEmail);
-    if (conflict) return alert(`${kdl} sudah memiliki ${TIPE2_LABELS[conflict.role_kdl]} (${conflict.name || conflict.email}).`);
+    const conflict = getKdlLeader(allMembers, kdl, editingMemberEmail);
+    if (conflict) return showAlert(`${kdl} sudah memiliki ${TIPE2_LABELS[conflict.role_kdl]} (${conflict.name || conflict.email}).`, "Posisi Sudah Terisi");
   }
 
-  await update(ref(db, `users/${emailToKey(editingMemberEmail)}`), {
-    name, role_daerah: roleDaerah, kdl, role_kdl: roleKdl, role: null
+  await withButtonLock(btn, async () => {
+    await update(ref(db, `users/${emailToKey(editingMemberEmail)}`), {
+      name, role_daerah: roleDaerah, kdl, role_kdl: roleKdl, role: null
+    });
+    document.getElementById("editMemberModal").style.display = "none";
+    editingMemberEmail = null;
+    showToast("Data anggota diperbarui.", "success");
   });
-  document.getElementById("editMemberModal").style.display = "none";
-  editingMemberEmail = null;
 });
 
-document.getElementById("deleteEditMemberBtn")?.addEventListener("click", async () => {
+document.getElementById("deleteEditMemberBtn")?.addEventListener("click", async (e) => {
+  const btn = e.currentTarget;
   if (!hasTipe1Access || !editingMemberEmail || editingMemberEmail.toLowerCase() === SUPER_ADMIN) return;
-  if (!confirm(`Hapus akses untuk ${editingMemberEmail}?`)) return;
-  await remove(ref(db, `users/${emailToKey(editingMemberEmail)}`));
-  document.getElementById("editMemberModal").style.display = "none";
-  editingMemberEmail = null;
+  const targetEmail = editingMemberEmail;
+  const ok = await showConfirm(`Hapus akses untuk ${targetEmail}?`, {
+    title: "Hapus Anggota",
+    confirmText: "Hapus Akses"
+  });
+  if (!ok) return;
+
+  await withButtonLock(btn, async () => {
+    await remove(ref(db, `users/${emailToKey(targetEmail)}`));
+    if (WELCOME_WEBHOOK_URL && WELCOME_WEBHOOK_URL.startsWith("https://")) {
+      fetch(WELCOME_WEBHOOK_URL, {
+        method: "POST",
+        mode: "no-cors",
+        headers: { "Content-Type": "text/plain" },
+        body: JSON.stringify({ action: "delete_member", email: targetEmail })
+      }).catch(() => {});
+    }
+    document.getElementById("editMemberModal").style.display = "none";
+    editingMemberEmail = null;
+    showToast("Akses anggota dihapus.", "info");
+  }, "Menghapus...");
 });
 
 // === PETA DAERAH & BERANDA ===
 function listenTerritories() {
   onValue(ref(db, "territories"), (snap) => {
     allTerritories = snap.val() || {};
+    populateServiceYearSelect(document.getElementById("s13YearSelect"), allTerritories);
     renderHomeOverview();
     renderNotifications();
     renderList();
@@ -526,7 +483,7 @@ function renderHomeOverview() {
   } else {
     alertEl.style.display = "none";
   }
-  
+
   const visibleKdls = hasTipe1Access ? KDL_LIST : [currentProfile.kdl];
   document.getElementById("breakdownTitle").textContent = hasTipe1Access ? "Sebaran per KDL" : "Ringkasan Wilayah";
 
@@ -538,12 +495,12 @@ function renderHomeOverview() {
     const pct = sub.length > 0 ? Math.round((worked / sub.length) * 100) : 0;
 
     return `
-      <div class="kdl-summary-row" onclick="openFilteredList('${k}')">
+      <div class="kdl-summary-row" onclick="openFilteredList('${escapeHtml(k)}')">
         <div class="kdl-row-top">
           <div class="kdl-title-inline">
-            <strong>${formatShortKdl(k)}</strong>
-            <span class="dk-tag kdl-inline-tag" onclick="event.stopPropagation(); openFilteredList('${k}', '', 'DK')">Kelompok: ${dkCount}</span>
-            <span class="pw-tag kdl-inline-tag" onclick="event.stopPropagation(); openFilteredList('${k}', '', 'PW')">KPW: ${pwCount}</span>
+            <strong>${escapeHtml(formatShortKdl(k))}</strong>
+            <span class="dk-tag kdl-inline-tag" onclick="event.stopPropagation(); openFilteredList('${escapeHtml(k)}', '', 'DK')">Kelompok: ${dkCount}</span>
+            <span class="pw-tag kdl-inline-tag" onclick="event.stopPropagation(); openFilteredList('${escapeHtml(k)}', '', 'PW')">KPW: ${pwCount}</span>
           </div>
           <span style="color:var(--muted); font-size:0.78rem; flex-shrink:0;">${worked} / ${sub.length} peta</span>
         </div>
@@ -604,7 +561,7 @@ function updateFilterUI() {
       countBadge.style.display = "inline-flex";
     }
     if (stripEl && tagsEl) {
-      tagsEl.innerHTML = activeTags.map(lbl => `<span class="af-tag">${lbl}</span>`).join("");
+      tagsEl.innerHTML = activeTags.map(lbl => `<span class="af-tag">${escapeHtml(lbl)}</span>`).join("");
       stripEl.style.display = "flex";
     }
   } else {
@@ -612,13 +569,6 @@ function updateFilterUI() {
     if (countBadge) countBadge.style.display = "none";
     if (stripEl) stripEl.style.display = "none";
   }
-}
-
-function sortByTerritoryNumber(a, b) {
-  const numA = parseInt(a.nomor, 10);
-  const numB = parseInt(b.nomor, 10);
-  if (!isNaN(numA) && !isNaN(numB) && numA !== numB) return numA - numB;
-  return String(a.nomor ?? "").localeCompare(String(b.nomor ?? ""), "id", { numeric: true });
 }
 
 function getVisibleTerritories() {
@@ -644,7 +594,7 @@ function getVisibleTerritories() {
       if (statusQuickFilter === "avail" && (isWorking || hasHistory)) return false;
 
       if (search) {
-        const hay = `${t.nomor} ${t.nama} ${t.pemegang} ${t.kdl || ''} ${t.kategori || ''}`.toLowerCase();
+        const hay = `${t.nomor} ${t.nama} ${t.pemegang} ${t.kdl || ""} ${t.kategori || ""}`.toLowerCase();
         if (!hay.includes(search)) return false;
       }
       return true;
@@ -691,16 +641,16 @@ function renderList() {
     const stateClass = due ? "is-due" : (warn ? "is-warn" : "");
 
     return `
-      <div class="list-item ${stateClass} ${selClass}" onclick="openDetail('${t.id}')">
+      <div class="list-item ${stateClass} ${selClass}" onclick="openDetail('${escapeHtml(t.id)}')">
         <div class="item-left">
-          <span class="item-num">#${t.nomor}</span>
+          <span class="item-num">#${escapeHtml(t.nomor)}</span>
           <div class="item-info">
             <div class="item-title-row">
-              <div class="item-title">${cleanTerritoryName(t)}</div>
+              <div class="item-title">${escapeHtml(cleanTerritoryName(t))}</div>
               ${t.kunjungan_pw ? `<span class="pw-tag">Kunjungan PW</span>` : ""}
               ${t.daerah_kelompok ? `<span class="dk-tag">Daerah Kelompok</span>` : ""}
             </div>
-            <div class="item-sub">${subText}</div>
+            <div class="item-sub">${escapeHtml(subText)}</div>
           </div>
         </div>
         ${badge}
@@ -719,7 +669,7 @@ function getBulkFilteredTerritories() {
       if (kdlFilter === "UNASSIGNED" && t.kdl) return false;
       if (kdlFilter.startsWith("KDL ") && t.kdl !== kdlFilter) return false;
       if (search) {
-        const hay = `${t.nomor} ${t.nama} ${t.kdl || ''} ${t.kategori || ''}`.toLowerCase();
+        const hay = `${t.nomor} ${t.nama} ${t.kdl || ""} ${t.kategori || ""}`.toLowerCase();
         if (!hay.includes(search)) return false;
       }
       return true;
@@ -755,19 +705,20 @@ function renderBulkList() {
     const checked = selectedBulkIds.has(t.id) ? "checked" : "";
     const kdlLabel = formatShortKdl(t.kdl);
     const katLabel = t.kategori || "Umum";
+    const idAttr = escapeHtml(t.id);
 
     return `
-      <div class="list-item" onclick="toggleBulkItem('${t.id}')">
-        <input type="checkbox" class="bulk-check" style="display: block;" ${checked} onclick="event.stopPropagation(); toggleBulkItem('${t.id}')">
+      <div class="list-item" data-bulk-id="${idAttr}" onclick="toggleBulkItem('${idAttr}')">
+        <input type="checkbox" class="bulk-check" style="display: block;" ${checked} onclick="event.stopPropagation(); toggleBulkItem('${idAttr}')">
         <div class="item-left">
-          <span class="item-num">#${t.nomor}</span>
+          <span class="item-num">#${escapeHtml(t.nomor)}</span>
           <div class="item-info">
             <div class="item-title-row">
-              <div class="item-title">${cleanTerritoryName(t)}</div>
+              <div class="item-title">${escapeHtml(cleanTerritoryName(t))}</div>
               ${t.kunjungan_pw ? `<span class="pw-tag">KPW</span>` : ""}
               ${t.daerah_kelompok ? `<span class="dk-tag">Kelompok</span>` : ""}
             </div>
-            <div class="item-sub">${kdlLabel} • ${katLabel}${t.pemegang ? ` • ${t.pemegang}` : ''}</div>
+            <div class="item-sub">${escapeHtml(kdlLabel)} • ${escapeHtml(katLabel)}${t.pemegang ? ` • ${escapeHtml(t.pemegang)}` : ""}</div>
           </div>
         </div>
       </div>
@@ -777,11 +728,16 @@ function renderBulkList() {
   updateBulkSelectionUI();
 }
 
-window.toggleBulkItem = function(id) {
+window.toggleBulkItem = function (id) {
   if (!hasBulkAccess) return;
-  if (selectedBulkIds.has(id)) selectedBulkIds.delete(id);
-  else selectedBulkIds.add(id);
-  renderBulkList();
+  const nextChecked = !selectedBulkIds.has(id);
+  if (nextChecked) selectedBulkIds.add(id);
+  else selectedBulkIds.delete(id);
+
+  const row = document.querySelector(`[data-bulk-id="${CSS.escape(id)}"]`);
+  const checkbox = row?.querySelector("input.bulk-check");
+  if (checkbox) checkbox.checked = nextChecked;
+  updateBulkSelectionUI();
 };
 
 document.getElementById("selectRangeBtn")?.addEventListener("click", () => {
@@ -828,39 +784,50 @@ document.getElementById("bulkClearAllBtn")?.addEventListener("click", () => {
 });
 
 document.getElementById("bulkFilterKdl")?.addEventListener("change", renderBulkList);
-document.getElementById("bulkSearchInput")?.addEventListener("input", renderBulkList);
+document.getElementById("bulkSearchInput")?.addEventListener("input", debounce(renderBulkList, 150));
 
-document.getElementById("applyBulkBtn")?.addEventListener("click", async () => {
+document.getElementById("applyBulkBtn")?.addEventListener("click", async (e) => {
+  const btn = e.currentTarget;
   if (!hasBulkAccess || selectedBulkIds.size === 0) return;
   const rawAction = document.getElementById("bulkTargetAction").value;
   const [actionType, actionVal] = rawAction.split(":");
 
-  if (actionType === "reset" && !confirm(`Reset ${selectedBulkIds.size} peta terpilih menjadi Kosong / Tersedia?`)) return;
+  if (actionType === "reset") {
+    const ok = await showConfirm(`Reset ${selectedBulkIds.size} peta terpilih menjadi Kosong / Tersedia?`, {
+      title: "Reset Massal",
+      confirmText: "Reset Peta"
+    });
+    if (!ok) return;
+  }
 
-  const updates = {};
-  selectedBulkIds.forEach(id => {
-    if (actionType === "kdl") updates[`territories/${id}/kdl`] = actionVal;
-    else if (actionType === "pw") updates[`territories/${id}/kunjungan_pw`] = (actionVal === "true");
-    else if (actionType === "dk") updates[`territories/${id}/daerah_kelompok`] = (actionVal === "true");
-    else if (actionType === "cat") updates[`territories/${id}/kategori`] = actionVal;
-    else if (actionType === "reset") {
-      updates[`territories/${id}/pemegang`] = "";
-      updates[`territories/${id}/status`] = "Tersedia";
-      updates[`territories/${id}/tanggal_mulai`] = "";
-      updates[`territories/${id}/jatuh_tempo_audit`] = "";
-      updates[`territories/${id}/audit_notified_at`] = "";
-      updates[`territories/${id}/audit_warned_at`] = "";
-      updates[`territories/${id}/catatan`] = "";
-    }
-  });
+  const count = selectedBulkIds.size;
+  await withButtonLock(btn, async () => {
+    const updates = {};
+    selectedBulkIds.forEach(id => {
+      if (actionType === "kdl") updates[`territories/${id}/kdl`] = actionVal;
+      else if (actionType === "pw") updates[`territories/${id}/kunjungan_pw`] = (actionVal === "true");
+      else if (actionType === "dk") updates[`territories/${id}/daerah_kelompok`] = (actionVal === "true");
+      else if (actionType === "cat") updates[`territories/${id}/kategori`] = actionVal;
+      else if (actionType === "reset") {
+        updates[`territories/${id}/pemegang`] = "";
+        updates[`territories/${id}/status`] = "Tersedia";
+        updates[`territories/${id}/tanggal_mulai`] = "";
+        updates[`territories/${id}/jatuh_tempo_audit`] = "";
+        updates[`territories/${id}/audit_notified_at`] = "";
+        updates[`territories/${id}/audit_warned_at`] = "";
+        updates[`territories/${id}/catatan`] = "";
+      }
+    });
 
-  await update(ref(db), updates);
-  selectedBulkIds.clear();
-  renderBulkList();
+    await update(ref(db), updates);
+    selectedBulkIds.clear();
+    renderBulkList();
+    showToast(`${count} peta berhasil diperbarui.`, "success");
+  }, "Menerapkan...");
 });
 
 // === NAVIGASI HALAMAN ===
-window.switchPage = function(pageId) {
+window.switchPage = function (pageId) {
   if (pageId === "pageMembers" && !hasTipe1Access) return;
   if (pageId === "pageBulk" && !hasBulkAccess) return;
 
@@ -880,7 +847,7 @@ window.switchPage = function(pageId) {
 
   const titles = {
     pageHome: "Terita",
-    pageTerritories: isDesktopViewport() ? "Kelola Peta" : "Daftar Peta",
+    pageTerritories: "Daftar Peta",
     pageFullMap: "Peta Sebaran",
     pageMembers: "Anggota",
     pageBulk: "Bulk Editor"
@@ -897,7 +864,7 @@ window.switchPage = function(pageId) {
   updateBulkSelectionUI();
 };
 
-window.openFilteredList = function(filterVal, statusFilter = "", tipeFilter = "") {
+window.openFilteredList = function (filterVal, statusFilter = "", tipeFilter = "") {
   activeKdlFilter = "ALL";
   tagQuickFilter = tipeFilter;
   statusQuickFilter = statusFilter;
@@ -989,12 +956,11 @@ function syncMyMapsButton() {
   const titleEl = document.getElementById("mNama");
   if (!myMapsInput || !openMyMapsBtn) return;
 
-  const url = (myMapsInput.value || "").trim();
-  if (url && /^https?:\/\//i.test(url)) {
+  const url = safeHttpUrl(myMapsInput.value);
+  if (url) {
     openMyMapsBtn.href = url;
     openMyMapsBtn.style.display = "inline-flex";
 
-    // Jika nama daerah panjang (> 22 karakter), tampilkan lingkaran ikon saja di sebelah tombol X
     const titleLen = (titleEl?.textContent || "").trim().length;
     const isLongTitle = titleLen > 22;
 
@@ -1059,22 +1025,26 @@ function renderHistoryList(t) {
     toggleBtn.textContent = editHistoryMode ? "Selesai Kelola" : "Kelola Riwayat";
   }
 
-  histEl.innerHTML = entries.map(([histKey, r]) => `
-    <div class="hist-item">
-      <div style="min-width: 0; flex: 1;">
-        <strong>${r.pemegang}</strong>
-        <div style="color:var(--muted); font-size:0.7rem;">${r.keterangan || ''}</div>
+  histEl.innerHTML = entries.map(([histKey, r]) => {
+    const safePemegang = escapeHtml(r.pemegang);
+    const pemegangArg = escapeHtml(r.pemegang || "").replace(/'/g, "\\'");
+    return `
+      <div class="hist-item">
+        <div style="min-width: 0; flex: 1;">
+          <strong>${safePemegang}</strong>
+          <div style="color:var(--muted); font-size:0.7rem;">${escapeHtml(r.keterangan || "")}</div>
+        </div>
+        <div style="text-align:right; font-size:0.7rem; color:var(--muted); flex-shrink: 0;">
+          ${escapeHtml(formatDateDDMMYYYY(r.tanggal_mulai))}<br>s/d ${escapeHtml(formatDateDDMMYYYY(r.tanggal_kembali))}
+        </div>
+        ${editHistoryMode ? `
+          <button type="button" class="btn-sm btn-logout" style="padding: 0.2rem 0.45rem; margin-left: 0.35rem; font-size: 0.7rem;" onclick="deleteHistoryItem('${escapeHtml(histKey)}', '${pemegangArg}')">
+            Hapus
+          </button>
+        ` : ""}
       </div>
-      <div style="text-align:right; font-size:0.7rem; color:var(--muted); flex-shrink: 0;">
-        ${formatDateDDMMYYYY(r.tanggal_mulai)}<br>s/d ${formatDateDDMMYYYY(r.tanggal_kembali)}
-      </div>
-      ${editHistoryMode ? `
-        <button type="button" class="btn-sm btn-logout" style="padding: 0.2rem 0.45rem; margin-left: 0.35rem; font-size: 0.7rem;" onclick="deleteHistoryItem('${histKey}', '${(r.pemegang || '').replace(/'/g, "\\'")}')">
-          Hapus
-        </button>
-      ` : ''}
-    </div>
-  `).join("");
+    `;
+  }).join("");
 }
 
 document.getElementById("toggleHistoryBarBtn")?.addEventListener("click", () => {
@@ -1093,10 +1063,15 @@ document.getElementById("toggleEditHistoryBtn")?.addEventListener("click", () =>
   renderHistoryList(allTerritories[selectedId]);
 });
 
-window.deleteHistoryItem = async function(histKey, pemegangName) {
+window.deleteHistoryItem = async function (histKey, pemegangName) {
   if (!selectedId || !hasTipe1Access) return;
-  if (!confirm(`Hapus permanen catatan riwayat atas nama "${pemegangName}"?`)) return;
+  const ok = await showConfirm(`Hapus permanen catatan riwayat atas nama "${pemegangName}"?`, {
+    title: "Hapus Riwayat",
+    confirmText: "Hapus"
+  });
+  if (!ok) return;
   await remove(ref(db, `territories/${selectedId}/riwayat/${histKey}`));
+  showToast("Catatan riwayat dihapus.", "info");
 };
 
 // Accordion Edit Info & Atribut Peta
@@ -1108,7 +1083,7 @@ document.getElementById("toggleAttrBtn")?.addEventListener("click", () => {
   chev.style.transform = isOpen ? "rotate(0deg)" : "rotate(180deg)";
 });
 
-window.openDetail = function(id) {
+window.openDetail = function (id) {
   selectedId = id;
   editHistoryMode = false;
   const t = allTerritories[id];
@@ -1140,10 +1115,8 @@ window.openDetail = function(id) {
   if (chkPw) chkPw.checked = Boolean(t.kunjungan_pw);
   if (chkDk) chkDk.checked = Boolean(t.daerah_kelompok);
 
-  // Sinkronkan tombol Buka My Maps di header detail modal
   syncMyMapsButton();
 
-  // Lipat panel atribut & riwayat secara default saat modal baru dibuka
   const attrBody = document.getElementById("attrBody");
   const attrChev = document.getElementById("attrChevron");
   if (attrBody) attrBody.style.display = "none";
@@ -1156,14 +1129,13 @@ window.openDetail = function(id) {
   if (histChev) histChev.style.transform = "rotate(0deg)";
   if (finishBox) finishBox.style.display = "none";
 
-  // Kunci form jika akun hanya Anggota (View-Only)
   const canEdit = canEditThisTerritory(t);
   inpPemegang.disabled = !canEdit;
   inpTglMulai.disabled = !canEdit;
   inpCatatan.disabled = !canEdit;
 
   const attrPanel = document.getElementById("attrPanel");
-  if (attrPanel) attrPanel.style.display = canEdit ? "block" : "none";
+  if (attrPanel) attrPanel.style.display = canEditTerritory ? "block" : "none";
 
   const fKdlField = document.getElementById("fKdlField");
   if (fKdlField) fKdlField.style.display = hasTipe1Access ? "block" : "none";
@@ -1182,6 +1154,7 @@ window.openDetail = function(id) {
     holderActionRow.style.display = (canEditTerritory && hasHolder) ? "grid" : "none";
   }
 
+  refreshMobileDuePill();
   renderHistoryList(t);
 
   const emptyEl = document.getElementById("desktopEmptyInspector");
@@ -1195,7 +1168,7 @@ window.openDetail = function(id) {
 
   setTimeout(() => {
     if (!map) {
-      map = L.map("mapContainer").setView([-6.89, 109.38], 13);
+      map = L.map("mapContainer", { preferCanvas: true }).setView([-6.89, 109.38], 13);
       L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { attribution: "© OSM" }).addTo(map);
     }
     map.invalidateSize();
@@ -1207,10 +1180,29 @@ window.openDetail = function(id) {
   }, 150);
 };
 
-// === SIMPAN & KIRIM WA ===
-document.getElementById("saveBtn")?.addEventListener("click", async () => {
-  if (!selectedId || !canEditTerritory) return;
-  const t = allTerritories[selectedId];
+function refreshMobileDuePill() {
+  const pillEl = document.getElementById("fDueInfo");
+  if (!pillEl) return;
+  const t = selectedId ? allTerritories[selectedId] : null;
+  const pemegang = document.getElementById("fPemegang")?.value || "";
+  const tglMulai = document.getElementById("fTglMulai")?.value || "";
+  const info = getDueStatusInfo(pemegang, tglMulai, t);
+  if (!info) {
+    pillEl.style.display = "none";
+    pillEl.className = "due-info-pill";
+    pillEl.innerHTML = "";
+    return;
+  }
+  const clockIco = `<svg class="ico ico-sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>`;
+  pillEl.className = `due-info-pill is-${info.variant}`;
+  pillEl.innerHTML = `${clockIco}<span>${escapeHtml(info.text)}</span>`;
+  pillEl.style.display = "flex";
+}
+
+document.getElementById("fPemegang")?.addEventListener("input", refreshMobileDuePill);
+document.getElementById("fTglMulai")?.addEventListener("input", refreshMobileDuePill);
+
+function buildMobileSavePayload(t) {
   const pemegang = document.getElementById("fPemegang").value.trim();
   const tglMulai = document.getElementById("fTglMulai").value;
   let jatuhTempo = "";
@@ -1225,13 +1217,16 @@ document.getElementById("saveBtn")?.addEventListener("click", async () => {
     status: pemegang ? "Sedang Dikerjakan" : "Tersedia",
     tanggal_mulai: tglMulai,
     jatuh_tempo_audit: jatuhTempo,
-    catatan: document.getElementById("fCatatan").value.trim(),
-    nama: document.getElementById("fNamaDaerah")?.value.trim() || t.nama || "",
-    kategori: document.getElementById("fKategori")?.value || "Umum",
-    mymaps_url: document.getElementById("fMyMapsUrl")?.value.trim() || "",
-    kunjungan_pw: Boolean(document.getElementById("fKunjunganPw")?.checked),
-    daerah_kelompok: Boolean(document.getElementById("fDaerahKelompok")?.checked)
+    catatan: document.getElementById("fCatatan").value.trim()
   };
+
+  if (canEditTerritory) {
+    payload.nama = document.getElementById("fNamaDaerah")?.value.trim() || t.nama || "";
+    payload.kategori = document.getElementById("fKategori")?.value || "Umum";
+    payload.mymaps_url = safeHttpUrl(document.getElementById("fMyMapsUrl")?.value) || "";
+    payload.kunjungan_pw = Boolean(document.getElementById("fKunjunganPw")?.checked);
+    payload.daerah_kelompok = Boolean(document.getElementById("fDaerahKelompok")?.checked);
+  }
 
   if (!pemegang || isNewCycle) {
     payload.audit_notified_at = "";
@@ -1241,9 +1236,19 @@ document.getElementById("saveBtn")?.addEventListener("click", async () => {
   if (hasTipe1Access) {
     payload.kdl = document.getElementById("fKdlPeta")?.value || "";
   }
+  return payload;
+}
 
-  await update(ref(db, `territories/${selectedId}`), payload);
-  closeModal();
+// === SIMPAN & KIRIM WA ===
+document.getElementById("saveBtn")?.addEventListener("click", async (e) => {
+  if (!selectedId || !canEditThisTerritory(allTerritories[selectedId])) return;
+  const payload = buildMobileSavePayload(allTerritories[selectedId]);
+
+  await withButtonLock(e.currentTarget, async () => {
+    await update(ref(db, `territories/${selectedId}`), payload);
+    closeModal();
+    showToast("Perubahan berhasil disimpan.", "success");
+  });
 });
 
 document.getElementById("shareWaBtn")?.addEventListener("click", () => {
@@ -1251,11 +1256,20 @@ document.getElementById("shareWaBtn")?.addEventListener("click", () => {
   const t = allTerritories[selectedId];
   if (!t) return;
 
+  let savePromise = null;
+  if (canEditThisTerritory(t)) {
+    const payload = buildMobileSavePayload(t);
+    const targetId = selectedId;
+    savePromise = update(ref(db, `territories/${targetId}`), payload).then(() => {
+      showToast("Perubahan disimpan & membuka WhatsApp.", "success");
+    });
+  }
+
   const namaPeta = cleanTerritoryName(t);
   const pemegangVal = document.getElementById("fPemegang").value.trim();
   const tglMulaiVal = document.getElementById("fTglMulai").value;
   const catatanVal = document.getElementById("fCatatan").value.trim();
-  const myMapsVal = document.getElementById("fMyMapsUrl")?.value.trim() || (t.mymaps_url || "").trim();
+  const myMapsVal = safeHttpUrl(document.getElementById("fMyMapsUrl")?.value) || safeHttpUrl(t.mymaps_url);
 
   let mapsLink = "";
   if (myMapsVal) {
@@ -1275,27 +1289,33 @@ document.getElementById("shareWaBtn")?.addEventListener("click", () => {
 
   const waUrl = `https://wa.me/?text=${encodeURIComponent(lines.join("\n"))}`;
   window.open(waUrl, "_blank");
+  if (savePromise) savePromise.catch(() => showToast("Gagal menyimpan perubahan ke server.", "error"));
 });
 
-document.getElementById("auditContinueBtn")?.addEventListener("click", async () => {
+document.getElementById("auditContinueBtn")?.addEventListener("click", async (e) => {
   if (!selectedId || !canEditTerritory) return;
   const pemegang = document.getElementById("fPemegang").value.trim();
   if (!pemegang) return;
   const today = getLocalDateStr(0);
+  const tglMulaiIso = document.getElementById("fTglMulai").value || today;
+  const baseDue = allTerritories[selectedId]?.jatuh_tempo_audit || addFourMonths(tglMulaiIso);
 
-  await push(ref(db, `territories/${selectedId}/riwayat`), {
-    pemegang,
-    tanggal_mulai: document.getElementById("fTglMulai").value || today,
-    keterangan: `Audit 4 Bln (${formatDateDDMMYYYY(today)}): Lanjut`,
-    tanggal_kembali: today
-  });
-  await update(ref(db, `territories/${selectedId}`), {
-    tanggal_mulai: today,
-    jatuh_tempo_audit: addFourMonths(today),
-    audit_notified_at: "",
-    audit_warned_at: ""
-  });
-  closeModal();
+  await withButtonLock(e.currentTarget, async () => {
+    await push(ref(db, `territories/${selectedId}/riwayat`), {
+      pemegang,
+      tanggal_mulai: tglMulaiIso,
+      keterangan: `Audit 4 Bln (${formatDateDDMMYYYY(baseDue)}): Lanjut`,
+      tanggal_kembali: baseDue
+    });
+    await update(ref(db, `territories/${selectedId}`), {
+      tanggal_mulai: baseDue,
+      jatuh_tempo_audit: addFourMonths(baseDue),
+      audit_notified_at: "",
+      audit_warned_at: ""
+    });
+    closeModal();
+    showToast("Masa pengerjaan diperpanjang 4 bulan.", "success");
+  }, "Memperpanjang...");
 });
 
 // Buka konfirmasi tanggal selesai
@@ -1326,30 +1346,33 @@ document.getElementById("cancelFinishBtn")?.addEventListener("click", () => {
   document.getElementById("holderActionRow").style.display = "grid";
 });
 
-document.getElementById("confirmFinishBtn")?.addEventListener("click", async () => {
+document.getElementById("confirmFinishBtn")?.addEventListener("click", async (e) => {
   if (!selectedId || !canEditTerritory) return;
   const pemegang = document.getElementById("fPemegang").value.trim();
   if (!pemegang) return;
 
   const tglSelesai = document.getElementById("fTglSelesai").value || getLocalDateStr(0);
 
-  await push(ref(db, `territories/${selectedId}/riwayat`), {
-    pemegang,
-    tanggal_mulai: document.getElementById("fTglMulai").value || tglSelesai,
-    keterangan: "Selesai & Dikembalikan",
-    tanggal_kembali: tglSelesai
-  });
-  await update(ref(db, `territories/${selectedId}`), {
-    pemegang: "",
-    status: "Tersedia",
-    tanggal_mulai: "",
-    jatuh_tempo_audit: "",
-    audit_notified_at: "",
-    audit_warned_at: "",
-    catatan: ""
-  });
-  document.getElementById("finishConfirmBox").style.display = "none";
-  closeModal();
+  await withButtonLock(e.currentTarget, async () => {
+    await push(ref(db, `territories/${selectedId}/riwayat`), {
+      pemegang,
+      tanggal_mulai: document.getElementById("fTglMulai").value || tglSelesai,
+      keterangan: "Selesai & Dikembalikan",
+      tanggal_kembali: tglSelesai
+    });
+    await update(ref(db, `territories/${selectedId}`), {
+      pemegang: "",
+      status: "Tersedia",
+      tanggal_mulai: "",
+      jatuh_tempo_audit: "",
+      audit_notified_at: "",
+      audit_warned_at: "",
+      catatan: ""
+    });
+    document.getElementById("finishConfirmBox").style.display = "none";
+    closeModal();
+    showToast("Peta ditandai selesai & dikembalikan.", "success");
+  }, "Menyimpan...");
 });
 
 // === PETA SEBARAN KESELURUHAN ===
@@ -1358,7 +1381,7 @@ function renderFullOverviewMap(shouldFit = true) {
   if (!container) return;
 
   if (!overviewMap) {
-    overviewMap = L.map("fullMapContainer").setView([-6.89, 109.25], 11);
+    overviewMap = L.map("fullMapContainer", { preferCanvas: true }).setView([-6.89, 109.25], 11);
     L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { attribution: "© OSM" }).addTo(overviewMap);
   }
   overviewMap.invalidateSize();
@@ -1409,7 +1432,7 @@ function renderFullOverviewMap(shouldFit = true) {
       fillOpacity: isEmpty ? 0.18 : 0.28
     }).addTo(overviewMap);
 
-    poly.bindTooltip(`<strong>#${t.nomor} ${cleanTerritoryName(t)}</strong><br>${statusText}`, { sticky: true });
+    poly.bindTooltip(`<strong>#${escapeHtml(t.nomor)} ${escapeHtml(cleanTerritoryName(t))}</strong><br>${escapeHtml(statusText)}`, { sticky: true });
     poly.on("click", () => {
       switchPage("pageTerritories");
       openDetail(t.id);
@@ -1460,17 +1483,17 @@ function listenS13Logs() {
     }
 
     const latest = logs[0];
-    lastBarText.textContent = `Terakhir: TD ${latest.tahun_dinas} • oleh ${latest.nama} (${latest.role_label}) • ${formatIndoTimestamp(latest.timestamp)}`;
+    lastBarText.textContent = `Log Generate: ${latest.nama} pada ${formatIndoTimestamp(latest.timestamp)}`;
     if (chevEl) chevEl.style.display = "block";
 
     logListEl.innerHTML = logs.slice(0, 5).map(item => `
       <div class="hist-item">
         <div style="min-width: 0; flex: 1;">
-          <strong>${item.nama}</strong> <span class="role-tag" style="margin-left: 0.25rem;">${item.role_label}</span>
-          <div style="color: var(--muted); font-size: 0.7rem; margin-top: 0.1rem;">Tahun Dinas ${item.tahun_dinas} • Semua KDL</div>
+          <strong>${escapeHtml(item.nama)}</strong> <span class="role-tag" style="margin-left: 0.25rem;">${escapeHtml(item.role_label)}</span>
+          <div style="color: var(--muted); font-size: 0.7rem; margin-top: 0.1rem;">Tahun Dinas ${escapeHtml(item.tahun_dinas)} • ${escapeHtml(item.kdl === "ALL" || !item.kdl ? "Semua KDL" : item.kdl)}</div>
         </div>
         <div style="text-align: right; font-size: 0.7rem; color: var(--muted); flex-shrink: 0;">
-          ${formatIndoTimestamp(item.timestamp)}
+          ${escapeHtml(formatIndoTimestamp(item.timestamp))}
         </div>
       </div>
     `).join("");
@@ -1479,28 +1502,34 @@ function listenS13Logs() {
 
 document.getElementById("openS13ModalBtn")?.addEventListener("click", () => {
   if (!hasTipe1Access) return;
+  populateServiceYearSelect(document.getElementById("s13YearSelect"), allTerritories);
   document.getElementById("s13Modal").style.display = "flex";
 });
 document.getElementById("closeS13ModalBtn")?.addEventListener("click", () => {
   document.getElementById("s13Modal").style.display = "none";
 });
-document.getElementById("downloadS13Btn")?.addEventListener("click", async () => {
+document.getElementById("downloadS13Btn")?.addEventListener("click", async (e) => {
   if (!hasTipe1Access) return;
   const year = parseInt(document.getElementById("s13YearSelect").value, 10);
-  generateS13Pdf(allTerritories, year, "ALL");
+  const kdlFilter = document.getElementById("s13KdlSelect")?.value || "ALL";
 
-  const actorName = currentProfile.name || currentUser.email.split("@")[0];
-  const actorRole = TIPE1_LABELS[currentProfile.role_daerah] || "Hamba Daerah";
-  await push(ref(db, "s13_logs"), {
-    nama: actorName,
-    email: currentUser.email.toLowerCase(),
-    role_label: actorRole,
-    tahun_dinas: year,
-    kdl: "ALL",
-    timestamp: new Date().toISOString()
-  });
+  await withButtonLock(e.currentTarget, async () => {
+    generateS13Pdf(allTerritories, year, kdlFilter);
 
-  document.getElementById("s13Modal").style.display = "none";
+    const actorName = currentProfile.name || currentUser.email.split("@")[0];
+    const actorRole = TIPE1_LABELS[currentProfile.role_daerah] || "Hamba Daerah";
+    await push(ref(db, "s13_logs"), {
+      nama: actorName,
+      email: currentUser.email.toLowerCase(),
+      role_label: actorRole,
+      tahun_dinas: year,
+      kdl: kdlFilter,
+      timestamp: new Date().toISOString()
+    });
+
+    document.getElementById("s13Modal").style.display = "none";
+    showToast(`PDF S-13 (${kdlFilter === "ALL" ? "Semua KDL" : kdlFilter}) berhasil dibuat.`, "success");
+  }, "Menyusun PDF...");
 });
 
 // === NOTIFIKASI IN-APP ===
@@ -1551,12 +1580,12 @@ function renderNotifications() {
   }
 
   html += dueCards.map(t => `
-    <div class="list-item is-due" onclick="closeNotifModal(); switchPage('pageTerritories'); openDetail('${t.id}');" style="border: 1px solid var(--border); border-radius: 12px;">
+    <div class="list-item is-due" onclick="closeNotifModal(); switchPage('pageTerritories'); openDetail('${escapeHtml(t.id)}');" style="border: 1px solid var(--border); border-radius: 12px;">
       <div class="item-left">
-        <span class="item-num">#${t.nomor}</span>
+        <span class="item-num">#${escapeHtml(t.nomor)}</span>
         <div class="item-info">
-          <div class="item-title">${cleanTerritoryName(t)}</div>
-          <div class="item-sub">${t.pemegang} • Jatuh tempo ${formatDateDDMMYYYY(t.jatuh_tempo_audit)}</div>
+          <div class="item-title">${escapeHtml(cleanTerritoryName(t))}</div>
+          <div class="item-sub">${escapeHtml(t.pemegang)} • Jatuh tempo ${escapeHtml(formatDateDDMMYYYY(t.jatuh_tempo_audit))}</div>
         </div>
       </div>
       <span class="badge b-due">Audit</span>
@@ -1564,12 +1593,12 @@ function renderNotifications() {
   `).join("");
 
   html += warnCards.map(t => `
-    <div class="list-item is-warn" onclick="closeNotifModal(); switchPage('pageTerritories'); openDetail('${t.id}');" style="border: 1px solid var(--border); border-radius: 12px;">
+    <div class="list-item is-warn" onclick="closeNotifModal(); switchPage('pageTerritories'); openDetail('${escapeHtml(t.id)}');" style="border: 1px solid var(--border); border-radius: 12px;">
       <div class="item-left">
-        <span class="item-num">#${t.nomor}</span>
+        <span class="item-num">#${escapeHtml(t.nomor)}</span>
         <div class="item-info">
-          <div class="item-title">${cleanTerritoryName(t)}</div>
-          <div class="item-sub">${t.pemegang} • Segera jatuh tempo ${formatDateDDMMYYYY(t.jatuh_tempo_audit)}</div>
+          <div class="item-title">${escapeHtml(cleanTerritoryName(t))}</div>
+          <div class="item-sub">${escapeHtml(t.pemegang)} • Segera jatuh tempo ${escapeHtml(formatDateDDMMYYYY(t.jatuh_tempo_audit))}</div>
         </div>
       </div>
       <span class="badge b-warn">Segera Audit</span>
@@ -1579,7 +1608,7 @@ function renderNotifications() {
   container.innerHTML = html;
 }
 
-window.closeNotifModal = function() {
+window.closeNotifModal = function () {
   const modal = document.getElementById("notifModal");
   if (modal) modal.style.display = "none";
 };
@@ -1597,7 +1626,7 @@ document.getElementById("notifViewAllDueBtn")?.addEventListener("click", () => {
   openFilteredList("ATTENTION");
 });
 
-document.getElementById("searchInput")?.addEventListener("input", renderList);
+document.getElementById("searchInput")?.addEventListener("input", debounce(renderList, 150));
 document.getElementById("closeModalBtn")?.addEventListener("click", closeModal);
 document.getElementById("logoutBtn")?.addEventListener("click", async () => {
   await signOut(auth);

@@ -1,5 +1,14 @@
-import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
-import { getAuth } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+import {
+  getAuth,
+  setPersistence,
+  inMemoryPersistence,
+  createUserWithEmailAndPassword,
+  signOut,
+  updatePassword,
+  EmailAuthProvider,
+  reauthenticateWithCredential
+} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 import { getDatabase } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
 
 export const SUPER_ADMIN = "edenpemalang@gmail.com";
@@ -17,3 +26,33 @@ export const firebaseConfig = {
 export const app = initializeApp(firebaseConfig);
 export const auth = getAuth(app);
 export const db = getDatabase(app, firebaseConfig.databaseURL);
+
+// Membuat akun Email+Password di Firebase Auth tanpa mengeluarkan sesi admin saat ini
+export async function createMemberAuthAccount(email, password) {
+  const secApp = getApps().some((a) => a.name === "MemberCreator")
+    ? getApp("MemberCreator")
+    : initializeApp(firebaseConfig, "MemberCreator");
+  const secAuth = getAuth(secApp);
+  await setPersistence(secAuth, inMemoryPersistence);
+  try {
+    await createUserWithEmailAndPassword(secAuth, email, password);
+    return { created: true, alreadyExists: false };
+  } catch (err) {
+    if (err?.code === "auth/email-already-in-use") {
+      return { created: false, alreadyExists: true };
+    }
+    throw err;
+  } finally {
+    await signOut(secAuth).catch(() => {});
+  }
+}
+
+export async function updateCurrentUserPassword(newPassword, currentPassword = "") {
+  const user = auth.currentUser;
+  if (!user) throw new Error("Sesi login tidak ditemukan.");
+  if (currentPassword) {
+    const cred = EmailAuthProvider.credential(user.email, currentPassword);
+    await reauthenticateWithCredential(user, cred);
+  }
+  await updatePassword(user, newPassword);
+}

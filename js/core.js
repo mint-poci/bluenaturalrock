@@ -1,0 +1,288 @@
+export const TIPE1_LABELS = {
+  hamba_daerah: "Hamba Daerah",
+  asisten_hamba_daerah: "Asisten Hamba Daerah",
+  pengawas_dinas: "Pengawas Dinas",
+  koordinator_badan_penatua: "Koordinator Badan Penatua"
+};
+
+export const TIPE2_LABELS = {
+  pengawas_kelompok: "Pengawas Kelompok",
+  hamba_kelompok: "Hamba Kelompok",
+  asisten_pengawas_kelompok: "Asisten Pengawas Kelompok"
+};
+
+export const KDL_LIST = ["KDL Pemalang", "KDL Tegal Timur", "KDL Tegal Barat"];
+
+export const WELCOME_WEBHOOK_URL =
+  "https://script.google.com/macros/s/AKfycbzeUTW8a2VnDdj9qakYhyOiwZFtI3AakLMpLIV1KqBl9mGxtTRntneLUsJj7iWlxmCpbQ/exec";
+
+export function escapeHtml(str) {
+  return String(str ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+export function safeHttpUrl(url) {
+  const clean = String(url ?? "").trim();
+  return /^https?:\/\//i.test(clean) ? clean : "";
+}
+
+export function emailToKey(email) {
+  return String(email || "").toLowerCase().trim().replace(/\./g, ",");
+}
+
+export function getLocalDateStr(offsetDays = 0) {
+  const d = new Date();
+  d.setDate(d.getDate() + offsetDays);
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+export function shiftDateStr(dateStr, offsetDays) {
+  if (!dateStr) return "";
+  const [y, m, d] = dateStr.split("-").map(Number);
+  const dt = new Date(y, m - 1, d + offsetDays);
+  return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
+}
+
+export function formatDateDDMMYYYY(dateStr) {
+  if (!dateStr) return "";
+  const clean = String(dateStr).trim().split("T")[0];
+  const parts = clean.split("-");
+  if (parts.length !== 3) return dateStr;
+  return `${parts[2]}/${parts[1]}/${parts[0]}`;
+}
+
+export function parseDDMMYYYYToISO(val) {
+  const clean = String(val || "").trim();
+  if (!clean) return "";
+  if (/^\d{4}-\d{2}-\d{2}$/.test(clean)) return clean;
+  const match = clean.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+  if (!match) return null;
+  const day = Number(match[1]);
+  const month = Number(match[2]);
+  const year = Number(match[3]);
+  const d = new Date(year, month - 1, day);
+  if (d.getFullYear() !== year || d.getMonth() !== month - 1 || d.getDate() !== day) return null;
+  return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+}
+
+export function formatIndoTimestamp(isoStr) {
+  if (!isoStr) return "-";
+  const d = new Date(isoStr);
+  if (isNaN(d.getTime())) return isoStr;
+  return d.toLocaleString("id-ID", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit"
+  }).replace(".", ":");
+}
+
+export function getTimeGreeting() {
+  const h = new Date().getHours();
+  if (h < 11) return "Selamat pagi,";
+  if (h < 15) return "Selamat siang,";
+  if (h < 18) return "Selamat sore,";
+  return "Selamat malam,";
+}
+
+export function normalizeMember(m) {
+  let roleDaerah = m?.role_daerah || "";
+  if (!roleDaerah && m?.role) {
+    if (m.role === "hamba_daerah") roleDaerah = "hamba_daerah";
+    else if (m.role === "asisten") roleDaerah = "asisten_hamba_daerah";
+  }
+  const kdl = KDL_LIST.includes(m?.kdl) ? m.kdl : "";
+  const roleKdl = kdl ? (m?.role_kdl || "") : "";
+  return { ...m, role_daerah: roleDaerah, kdl, role_kdl: roleKdl };
+}
+
+export function isLeaderRoleKdl(roleKdl) {
+  return roleKdl === "pengawas_kelompok" || roleKdl === "hamba_kelompok";
+}
+
+export function getKdlLeader(allMembers, kdl, excludeEmail = "") {
+  if (!kdl) return null;
+  const targetEmail = excludeEmail.toLowerCase().trim();
+  for (const raw of Object.values(allMembers || {})) {
+    const m = normalizeMember(raw);
+    if ((m.email || "").toLowerCase().trim() === targetEmail) continue;
+    if (m.kdl === kdl && isLeaderRoleKdl(m.role_kdl)) return m;
+  }
+  return null;
+}
+
+export function cleanTerritoryName(t) {
+  return String(t?.nama ?? "").trim() || `Daerah ${t?.nomor || ""}`;
+}
+
+export function formatShortKdl(kdl) {
+  return (kdl || "Belum diatur").replace(/^KDL\s+/i, "");
+}
+
+export function getInitials(name) {
+  const clean = (name || "?").trim();
+  if (!clean) return "U";
+  const parts = clean.split(/\s+/);
+  if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
+  return clean.slice(0, 2).toUpperCase();
+}
+
+export function formatMemberHeadline(m) {
+  const roles = [];
+  if (TIPE1_LABELS[m.role_daerah]) roles.push(TIPE1_LABELS[m.role_daerah]);
+  if (m.kdl && TIPE2_LABELS[m.role_kdl]) roles.push(TIPE2_LABELS[m.role_kdl]);
+  const roleStr = roles.join(" | ");
+  if (roleStr && m.kdl) return `${roleStr} • ${formatShortKdl(m.kdl)}`;
+  if (roleStr) return roleStr;
+  if (m.kdl) return `Anggota • ${formatShortKdl(m.kdl)}`;
+  return "Belum diatur";
+}
+
+// Siklus Audit 4 Bulan + Pengingat Awal 3,5 Bulan (H-14 sebelum jatuh tempo)
+export function addFourMonths(dateStr) {
+  if (!dateStr) return "";
+  const [y, m, day] = dateStr.split("-").map(Number);
+  const d = new Date(y, m - 1 + 4, day);
+  if (d.getDate() !== day) d.setDate(0);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+export function isAuditDue(t) {
+  if (!t?.pemegang || !t?.jatuh_tempo_audit) return false;
+  return t.jatuh_tempo_audit <= getLocalDateStr(0);
+}
+
+export function isAuditWarning(t) {
+  if (!t?.pemegang || !t?.jatuh_tempo_audit) return false;
+  if (isAuditDue(t)) return false;
+  const today = getLocalDateStr(0);
+  const warnStart = shiftDateStr(t.jatuh_tempo_audit, -14);
+  return today >= warnStart && today < t.jatuh_tempo_audit;
+}
+
+export function isAuditAttention(t) {
+  return isAuditDue(t) || isAuditWarning(t);
+}
+
+export function getDueStatusInfo(pemegang, tglMulaiIso, existingTerritory = null) {
+  const hasHolder = Boolean(String(pemegang || "").trim());
+  if (!hasHolder) return null;
+
+  let dueIso = "";
+  if (existingTerritory && tglMulaiIso && tglMulaiIso === existingTerritory.tanggal_mulai && existingTerritory.jatuh_tempo_audit) {
+    dueIso = existingTerritory.jatuh_tempo_audit;
+  } else if (tglMulaiIso && /^\d{4}-\d{2}-\d{2}$/.test(tglMulaiIso)) {
+    dueIso = addFourMonths(tglMulaiIso);
+  } else if (existingTerritory?.jatuh_tempo_audit) {
+    dueIso = existingTerritory.jatuh_tempo_audit;
+  }
+
+  if (!dueIso || !/^\d{4}-\d{2}-\d{2}$/.test(dueIso)) return null;
+
+  const [dy, dm, dd] = dueIso.split("-").map(Number);
+  const dueDate = new Date(dy, dm - 1, dd);
+  const todayStr = getLocalDateStr(0);
+  const [ty, tm, td] = todayStr.split("-").map(Number);
+  const todayDate = new Date(ty, tm - 1, td);
+  const diffDays = Math.round((dueDate - todayDate) / 86400000);
+  const label = formatDateDDMMYYYY(dueIso);
+
+  if (diffDays < 0) {
+    return { dueIso, variant: "due", text: `Kadaluarsa: ${label} (lewat ${Math.abs(diffDays)} hari)` };
+  }
+  if (diffDays === 0) {
+    return { dueIso, variant: "due", text: `Jatuh tempo hari ini (${label})` };
+  }
+  if (diffDays <= 14) {
+    return { dueIso, variant: "warn", text: `Segera jatuh tempo: ${label} (${diffDays} hari lagi)` };
+  }
+  return { dueIso, variant: "ok", text: `Berlaku s/d ${label} (${diffDays} hari lagi)` };
+}
+
+export function isWorkedTerritory(t) {
+  const hasActiveHolder = Boolean(t?.pemegang && t.pemegang.trim() !== "");
+  const hasHistory = Boolean(t?.riwayat && Object.keys(t.riwayat).length > 0);
+  return hasActiveHolder || hasHistory;
+}
+
+export function sortByTerritoryNumber(a, b) {
+  const numA = parseInt(a?.nomor, 10);
+  const numB = parseInt(b?.nomor, 10);
+  if (!isNaN(numA) && !isNaN(numB) && numA !== numB) return numA - numB;
+  return String(a?.nomor ?? "").localeCompare(String(b?.nomor ?? ""), "id", { numeric: true });
+}
+
+export function getCurrentServiceYear() {
+  const now = new Date();
+  // Tahun dinas berjalan: 1 Sept - 31 Agt -> Sept-Des masuk tahun dinas tahun berikutnya
+  return now.getMonth() >= 8 ? now.getFullYear() + 1 : now.getFullYear();
+}
+
+export function populateServiceYearSelect(selectEl, allTerritories = {}) {
+  if (!selectEl) return;
+  const currentSY = getCurrentServiceYear();
+  const years = new Set([currentSY - 1, currentSY, currentSY + 1]);
+
+  Object.values(allTerritories || {}).forEach((t) => {
+    const checkDate = (iso) => {
+      if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return;
+      const [y, m] = iso.split("-").map(Number);
+      const sy = m >= 9 ? y + 1 : y;
+      if (sy >= 2020 && sy <= currentSY + 2) years.add(sy);
+    };
+    checkDate(t.tanggal_mulai);
+    if (t.riwayat) {
+      Object.values(t.riwayat).forEach((r) => {
+        checkDate(r?.tanggal_mulai);
+        checkDate(r?.tanggal_kembali);
+      });
+    }
+  });
+
+  const sorted = Array.from(years).sort((a, b) => a - b);
+  const prevValue = selectEl.value;
+  selectEl.innerHTML = sorted
+    .map((y) => {
+      const label = `Tahun Dinas ${y} (1 Sept ${y - 1} – 31 Agt ${y})`;
+      return `<option value="${y}">${label}</option>`;
+    })
+    .join("");
+
+  if (prevValue && sorted.includes(Number(prevValue))) {
+    selectEl.value = prevValue;
+  } else {
+    selectEl.value = String(currentSY);
+  }
+}
+
+export function debounce(fn, wait = 150) {
+  let timer = null;
+  return function (...args) {
+    clearTimeout(timer);
+    timer = setTimeout(() => fn.apply(this, args), wait);
+  };
+}
+
+export async function withButtonLock(btn, asyncFn, loadingLabel = "Menyimpan...") {
+  if (!btn || btn.dataset.busy === "1") return;
+  btn.dataset.busy = "1";
+  const wasDisabled = btn.disabled;
+  const origHtml = btn.innerHTML;
+  btn.disabled = true;
+  if (loadingLabel) btn.textContent = loadingLabel;
+  try {
+    return await asyncFn();
+  } finally {
+    btn.disabled = wasDisabled;
+    btn.innerHTML = origHtml;
+    delete btn.dataset.busy;
+  }
+}
