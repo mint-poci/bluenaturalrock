@@ -286,3 +286,114 @@ export async function withButtonLock(btn, asyncFn, loadingLabel = "Menyimpan..."
     delete btn.dataset.busy;
   }
 }
+
+export function collectHolderSuggestions(allMembers = {}, allTerritories = {}) {
+  const map = new Map();
+  const addName = (raw) => {
+    const clean = String(raw || "").trim();
+    if (!clean || clean.length < 2) return;
+    if (/^kdl\s+/i.test(clean)) return;
+    const key = clean.toLowerCase();
+    if (!map.has(key)) map.set(key, clean);
+  };
+  Object.values(allMembers || {}).forEach((m) => addName(m?.name));
+  Object.values(allTerritories || {}).forEach((t) => {
+    addName(t?.pemegang);
+    if (t?.riwayat) {
+      Object.values(t.riwayat).forEach((r) => addName(r?.pemegang));
+    }
+  });
+  return Array.from(map.values()).sort((a, b) => a.localeCompare(b, "id", { sensitivity: "base" }));
+}
+
+export function saveSessionState(key, val) {
+  try {
+    sessionStorage.setItem(key, JSON.stringify(val));
+  } catch {}
+}
+
+export function loadSessionState(key, fallback = null) {
+  try {
+    const raw = sessionStorage.getItem(key);
+    return raw ? JSON.parse(raw) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+export function buildActivityEntry({ actorName, actorEmail, action, territory, detail = "" }) {
+  return {
+    actor_name: actorName || "Pengguna",
+    actor_email: (actorEmail || "").toLowerCase(),
+    action,
+    territory_id: territory?.id || "",
+    territory_nomor: territory?.nomor ?? "",
+    territory_nama: cleanTerritoryName(territory || {}),
+    detail,
+    timestamp: new Date().toISOString()
+  };
+}
+
+export function computeHomeStats(list = []) {
+  const activeItems = list
+    .filter((t) => Boolean(t.pemegang && t.pemegang.trim() !== ""))
+    .sort((a, b) => {
+      const da = String(a.tanggal_mulai || a.tgl_mulai || a.tgl_keluar || a.tgl_pinjam || "");
+      const dbStr = String(b.tanggal_mulai || b.tgl_mulai || b.tgl_keluar || b.tgl_pinjam || "");
+      return dbStr.localeCompare(da);
+    });
+
+  const curYear = new Date().getFullYear();
+  const prevYear = curYear - 1;
+  let thisYearCount = 0;
+  let lastYearCount = 0;
+  let allTimeCount = 0;
+
+  const extractYear = (val) => {
+    if (!val) return null;
+    const m = String(val).match(/\b(20\d{2})\b/);
+    return m ? parseInt(m[1], 10) : null;
+  };
+
+  list.forEach((t) => {
+    const entries = t.riwayat ? Object.values(t.riwayat) : [];
+    const years = new Set();
+    entries.forEach((e) => {
+      const startY = extractYear(e?.tanggal_mulai || e?.tgl_mulai || e?.tgl_pinjam);
+      const endY = extractYear(e?.tanggal_kembali || e?.tgl_selesai || e?.tanggal_mulai);
+      if (startY && endY && endY >= startY) {
+        for (let y = startY; y <= endY; y++) years.add(y);
+      } else {
+        if (startY) years.add(startY);
+        if (endY) years.add(endY);
+      }
+    });
+
+    const isActiveNow = Boolean(t.pemegang && t.pemegang.trim() !== "");
+    if (isActiveNow) {
+      const activeStartY = extractYear(t.tanggal_mulai || t.tgl_mulai || t.tgl_keluar || t.tgl_pinjam) || curYear;
+      for (let y = activeStartY; y <= curYear; y++) years.add(y);
+    }
+
+    if (years.has(curYear)) thisYearCount++;
+    if (years.has(prevYear)) lastYearCount++;
+    if (entries.length > 0 || isActiveNow) allTimeCount++;
+  });
+
+  const totalCount = list.length;
+  const pct = totalCount ? ((allTimeCount / totalCount) * 100).toFixed(2) : "0.00";
+  return { activeItems, curYear, prevYear, thisYearCount, lastYearCount, allTimeCount, totalCount, pct };
+}
+
+export function findMapSearchMatch(allTerritories = {}, rawQuery = "", filterFn = null) {
+  const q = String(rawQuery || "").trim().toLowerCase();
+  if (!q) return null;
+  const candidates = Object.values(allTerritories || {}).filter(
+    (t) => t && t.koordinat?.length > 0 && (!filterFn || filterFn(t))
+  );
+  const exactNum = candidates.find((t) => String(t.nomor || "").toLowerCase() === q);
+  return exactNum || candidates.find((t) => {
+    const hay = `#${t.nomor || ""} ${t.nomor || ""} ${cleanTerritoryName(t)} ${t.pemegang || ""}`.toLowerCase();
+    return hay.includes(q);
+  }) || null;
+}

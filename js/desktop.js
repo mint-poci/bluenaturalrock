@@ -1,5 +1,5 @@
 import { onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
-import { ref, onValue, update, push, set, remove, get } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
+import { ref, onValue, update, push, set, remove, get, query, limitToLast } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
 import {
   SUPER_ADMIN,
   auth,
@@ -37,7 +37,13 @@ import {
   sortByTerritoryNumber,
   populateServiceYearSelect,
   debounce,
-  withButtonLock
+  withButtonLock,
+  collectHolderSuggestions,
+  saveSessionState,
+  loadSessionState,
+  buildActivityEntry,
+  computeHomeStats,
+  findMapSearchMatch
 } from "./core.js";
 import {
   showToast,
@@ -48,7 +54,14 @@ import {
   registerPwa,
   initModalDismissals,
   bindMemberAuthTypeControls,
-  initUpdatePasswordPrompt
+  initUpdatePasswordPrompt,
+  showUndoToast,
+  attachHolderAutocomplete,
+  attachMapLayerToggle,
+  initBrowserNotifSupport,
+  maybeNotifyDueToday,
+  initFirstTimeTour,
+  syncPolygonNumLabels
 } from "./ui.js";
 
 let currentUser = null;
@@ -66,6 +79,9 @@ let allMembers = {};
 let activeKdlFilter = "ALL";
 let tagQuickFilter = "";
 let statusQuickFilter = "";
+let currentDesktopPage = "pageHome";
+let uiReadyToPersist = false;
+let auditLogUnsub = null;
 
 let selectedId = null;
 let editHistoryMode = false;
@@ -78,6 +94,7 @@ let currentPolygon = null;
 // State untuk Peta Sebaran & Floating Editor
 let fullMap = null;
 let fullMapLayerGroup = null;
+let fullMapLabelGroup = null;
 let fullMapPolygons = {};
 let fullMapInitialFitted = false;
 let fmSelectedId = null;
@@ -87,6 +104,32 @@ let fmToastTimer = null;
 registerPwa({ installBtnId: "installPwaBtn" });
 initNetworkStatusPill();
 bindMemberAuthTypeControls();
+attachHolderAutocomplete(document.getElementById("fPemegang"), () => collectHolderSuggestions(allMembers, allTerritories));
+attachHolderAutocomplete(document.getElementById("fmPemegang"), () => collectHolderSuggestions(allMembers, allTerritories));
+initBrowserNotifSupport(() => getNotifSummaryCounts());
+
+function persistDesktopUiState() {
+  if (!uiReadyToPersist) return;
+  saveSessionState("terita_desk_ui", {
+    page: currentDesktopPage,
+    activeKdlFilter,
+    tagQuickFilter,
+    statusQuickFilter,
+    search: document.getElementById("searchInput")?.value || ""
+  });
+}
+
+function recordActivity(action, territory, detail = "") {
+  if (!currentUser || !territory) return Promise.resolve();
+  const entry = buildActivityEntry({
+    actorName: currentProfile?.name || currentUser.email?.split("@")[0] || "Pengguna",
+    actorEmail: currentUser.email || "",
+    action,
+    territory,
+    detail
+  });
+  return push(ref(db, "audit_logs"), entry).catch(() => {});
+}
 
 // === DATE INPUT DD/MM/YYYY ===
 function bindDDMMInput(textId, nativeId, btnId) {
@@ -218,8 +261,23 @@ onAuthStateChanged(auth, async (user) => {
     }
   }
 
+  if (canEditTerritory) {
+    const auditBtn = document.getElementById("openAuditLogBtn");
+    if (auditBtn) auditBtn.style.display = "inline-flex";
+    listenAuditLogs();
+  }
+
   if (hasBulkAccess) {
     document.getElementById("dtabBulk").style.display = "inline-flex";
+  }
+
+  const savedUi = loadSessionState("terita_desk_ui", null);
+  if (savedUi) {
+    if (hasTipe1Access && savedUi.activeKdlFilter) activeKdlFilter = savedUi.activeKdlFilter;
+    if (typeof savedUi.tagQuickFilter === "string") tagQuickFilter = savedUi.tagQuickFilter;
+    if (typeof savedUi.statusQuickFilter === "string") statusQuickFilter = savedUi.statusQuickFilter;
+    const searchEl = document.getElementById("searchInput");
+    if (searchEl && typeof savedUi.search === "string") searchEl.value = savedUi.search;
   }
 
   listenMembers();
@@ -234,9 +292,18 @@ onAuthStateChanged(auth, async (user) => {
     emailToKey
   });
 
+  if (currentProfile?.must_change_password !== true) {
+    initFirstTimeTour(userKey, true);
+  }
+
   const urlParams = new URLSearchParams(window.location.search);
+  uiReadyToPersist = true;
   if (urlParams.get("filter") === "due") {
     openFilteredList("ATTENTION");
+  } else if (savedUi?.page && savedUi.page !== "pageHome") {
+    switchPage(savedUi.page);
+  } else {
+    persistDesktopUiState();
   }
 });
 
@@ -499,53 +566,10 @@ function listenTerritories() {
 function renderHomeBottomWidgets() {
   const allList = Object.values(allTerritories || {});
   const list = allList.filter(t => isMyTerritory(t));
-  const activeItems = list
-    .filter(t => Boolean(t.pemegang && t.pemegang.trim() !== ""))
-    .sort((a, b) => {
-      const da = String(a.tanggal_mulai || a.tgl_mulai || a.tgl_keluar || a.tgl_pinjam || "");
-      const dbStr = String(b.tanggal_mulai || b.tgl_mulai || b.tgl_keluar || b.tgl_pinjam || "");
-      return dbStr.localeCompare(da);
-    });
+  const { activeItems, curYear, prevYear, thisYearCount, lastYearCount, allTimeCount, totalCount, pct } = computeHomeStats(list);
 
   const badgeEl = document.getElementById("homeActiveBadge");
   if (badgeEl) badgeEl.textContent = activeItems.length;
-
-  const curYear = new Date().getFullYear();
-  const prevYear = curYear - 1;
-  let thisYearCount = 0;
-  let lastYearCount = 0;
-  let allTimeCount = 0;
-
-  const extractYear = (val) => {
-    if (!val) return null;
-    const m = String(val).match(/\b(20\d{2})\b/);
-    return m ? parseInt(m[1], 10) : null;
-  };
-
-  list.forEach(t => {
-    const entries = t.riwayat ? Object.values(t.riwayat) : [];
-    const years = new Set();
-    entries.forEach(e => {
-      const startY = extractYear(e?.tanggal_mulai || e?.tgl_mulai || e?.tgl_pinjam);
-      const endY = extractYear(e?.tanggal_kembali || e?.tgl_selesai || e?.tanggal_mulai);
-      if (startY && endY && endY >= startY) {
-        for (let y = startY; y <= endY; y++) years.add(y);
-      } else {
-        if (startY) years.add(startY);
-        if (endY) years.add(endY);
-      }
-    });
-
-    const isActiveNow = Boolean(t.pemegang && t.pemegang.trim() !== "");
-    if (isActiveNow) {
-      const activeStartY = extractYear(t.tanggal_mulai || t.tgl_mulai || t.tgl_keluar || t.tgl_pinjam) || curYear;
-      for (let y = activeStartY; y <= curYear; y++) years.add(y);
-    }
-
-    if (years.has(curYear)) thisYearCount++;
-    if (years.has(prevYear)) lastYearCount++;
-    if (entries.length > 0 || isActiveNow) allTimeCount++;
-  });
 
   const tyLbl = document.getElementById("homeStatThisYearLabel");
   const tyVal = document.getElementById("homeStatThisYearVal");
@@ -558,12 +582,11 @@ function renderHomeBottomWidgets() {
   if (lyVal) lyVal.textContent = `${lastYearCount} peta`;
   if (atVal) atVal.textContent = `${allTimeCount} peta`;
 
-  const pct = list.length ? ((allTimeCount / list.length) * 100).toFixed(2) : "0.00";
   const pctEl = document.getElementById("homeCoveragePct");
   const detailEl = document.getElementById("homeCoverageDetail");
   const barEl = document.getElementById("homeCoverageBar");
   if (pctEl) pctEl.textContent = `${pct}%`;
-  if (detailEl) detailEl.textContent = `${allTimeCount} / ${list.length} peta`;
+  if (detailEl) detailEl.textContent = `${allTimeCount} / ${totalCount} peta`;
   if (barEl) barEl.style.width = `${pct}%`;
 
   const container = document.getElementById("homeActiveList");
@@ -582,12 +605,12 @@ function renderHomeBottomWidgets() {
     const holder = isKdlHolder ? "Daerah Kelompok" : rawHolder;
     const dueTag = t.jatuh_tempo_audit ? ` • Tempo ${formatDateDDMMYYYY(t.jatuh_tempo_audit)}` : "";
     return `
-      <div style="display:flex; align-items:center; justify-content:space-between; gap:0.75rem; padding:0.42rem 0.65rem; border-radius:10px; border:1px solid var(--glass-border); background:var(--glass-strong); cursor:pointer;" onclick="switchPage('pageTerritories'); openDetail('${escapeHtml(t.id)}');">
+      <div class="home-active-row" onclick="switchPage('pageTerritories'); openDetail('${escapeHtml(t.id)}');">
         <div style="min-width:0;">
-          <div style="font-size:0.81rem; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(title)}</div>
-          <div style="font-size:0.72rem; color:var(--muted);">${escapeHtml(kdl)} • ${escapeHtml(holder)}${escapeHtml(dueTag)}</div>
+          <div class="home-active-title">${escapeHtml(title)}</div>
+          <div class="home-active-sub">${escapeHtml(kdl)} • ${escapeHtml(holder)}${escapeHtml(dueTag)}</div>
         </div>
-        <span style="font-size:0.7rem; font-weight:600; padding:0.15rem 0.5rem; border-radius:999px; background:rgba(37,99,235,0.1); color:var(--primary); flex-shrink:0;">Aktif</span>
+        <span class="home-active-pill">Aktif</span>
       </div>
     `;
   }).join("");
@@ -722,6 +745,7 @@ function getVisibleTerritories() {
 }
 
 function renderList() {
+  persistDesktopUiState();
   updateFilterUI();
   const filtered = getVisibleTerritories();
   const container = document.getElementById("territoryList");
@@ -852,7 +876,9 @@ window.deleteHistoryItem = async function (histKey, pemegangName) {
     confirmText: "Hapus"
   });
   if (!ok) return;
+  const tSnap = allTerritories[selectedId];
   await remove(ref(db, `territories/${selectedId}/riwayat/${histKey}`));
+  recordActivity("Hapus Riwayat", tSnap, pemegangName);
   showToast("Catatan riwayat dihapus.", "info");
 };
 
@@ -891,10 +917,12 @@ window.openDetail = function (id) {
 
   const inpPemegang = document.getElementById("fPemegang");
   const inpCatatan = document.getElementById("fCatatan");
+  const inpCatatanTetap = document.getElementById("fCatatanTetap");
 
   inpPemegang.value = t.pemegang || "";
   setDDMMValue("fTglMulai", "fTglMulaiNative", t.tanggal_mulai || "");
   inpCatatan.value = t.catatan || "";
+  if (inpCatatanTetap) inpCatatanTetap.value = t.catatan_tetap || "";
 
   document.getElementById("fNamaDaerah").value = t.nama || "";
   document.getElementById("fKategori").value = t.kategori || "Umum";
@@ -913,6 +941,7 @@ window.openDetail = function (id) {
   inpPemegang.disabled = !canEdit;
   setDDMMDisabled("fTglMulai", "fTglMulaiPickerBtn", !canEdit);
   inpCatatan.disabled = !canEdit;
+  if (inpCatatanTetap) inpCatatanTetap.disabled = !canEditTerritory;
 
   document.getElementById("attrPanel").style.display = canEditTerritory ? "block" : "none";
   document.getElementById("fKdlField").style.display = hasTipe1Access ? "block" : "none";
@@ -930,7 +959,7 @@ window.openDetail = function (id) {
   setTimeout(() => {
     if (!map) {
       map = L.map("mapContainer", { preferCanvas: true }).setView([-6.89, 109.38], 13);
-      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { attribution: "© OSM" }).addTo(map);
+      attachMapLayerToggle(map, document.getElementById("mapContainer"));
     }
     map.invalidateSize();
     if (currentPolygon) map.removeLayer(currentPolygon);
@@ -1035,6 +1064,7 @@ function buildPanelPayload(prefix, t) {
     payload.mymaps_url = safeHttpUrl(document.getElementById(`${prefix}MyMapsUrl`).value) || "";
     payload.kunjungan_pw = document.getElementById(`${prefix}KunjunganPw`).checked;
     payload.daerah_kelompok = document.getElementById(`${prefix}DaerahKelompok`).checked;
+    payload.catatan_tetap = (document.getElementById(`${prefix}CatatanTetap`)?.value || "").trim();
   }
 
   if (!pemegang || isNewCycle) {
@@ -1047,11 +1077,13 @@ function buildPanelPayload(prefix, t) {
 
 document.getElementById("saveBtn")?.addEventListener("click", async (e) => {
   if (!selectedId || !canEditThisTerritory(allTerritories[selectedId])) return;
-  const payload = buildPanelPayload("f", allTerritories[selectedId]);
+  const tSnap = allTerritories[selectedId];
+  const payload = buildPanelPayload("f", tSnap);
   if (!payload) return;
 
   await withButtonLock(e.currentTarget, async () => {
     await update(ref(db, `territories/${selectedId}`), payload);
+    recordActivity("Simpan Peta", tSnap, payload.pemegang ? `Pemegang: ${payload.pemegang}` : "Status Tersedia");
     openDetail(selectedId);
     showToast("Perubahan berhasil disimpan.", "success");
   });
@@ -1068,6 +1100,7 @@ document.getElementById("shareWaBtn")?.addEventListener("click", () => {
     if (!payload) return;
     const targetId = selectedId;
     savePromise = update(ref(db, `territories/${targetId}`), payload).then(() => {
+      recordActivity("Simpan & Kirim WA", t, payload.pemegang ? `Pemegang: ${payload.pemegang}` : "Status Tersedia");
       if (selectedId === targetId) openDetail(targetId);
       showToast("Perubahan disimpan & membuka WhatsApp.", "success");
     });
@@ -1077,6 +1110,7 @@ document.getElementById("shareWaBtn")?.addEventListener("click", () => {
   const pemegangVal = document.getElementById("fPemegang").value.trim();
   const tglMulaiVal = parseDDMMYYYYToISO(document.getElementById("fTglMulai").value) || document.getElementById("fTglMulai").value.trim();
   const catatanVal = document.getElementById("fCatatan").value.trim();
+  const catatanTetapVal = (document.getElementById("fCatatanTetap")?.value || "").trim();
   const myMapsVal = safeHttpUrl(document.getElementById("fMyMapsUrl").value) || safeHttpUrl(t.mymaps_url);
 
   let mapsLink = "";
@@ -1091,6 +1125,7 @@ document.getElementById("shareWaBtn")?.addEventListener("click", () => {
     pemegangVal ? `• Pemegang: ${pemegangVal}` : `• Status: Tersedia`,
     tglMulaiVal ? `• Mulai: ${formatDateDDMMYYYY(tglMulaiVal)}` : null,
     catatanVal ? `• Catatan: ${catatanVal}` : null,
+    catatanTetapVal ? `• Info Daerah: ${catatanTetapVal}` : null,
     mapsLink
   ].filter(Boolean);
 
@@ -1102,9 +1137,10 @@ document.getElementById("auditContinueBtn")?.addEventListener("click", async (e)
   if (!selectedId || !canEditTerritory) return;
   const pemegang = document.getElementById("fPemegang").value.trim();
   if (!pemegang) return;
+  const tSnap = allTerritories[selectedId];
   const today = getLocalDateStr(0);
   const tglMulaiIso = parseDDMMYYYYToISO(document.getElementById("fTglMulai").value) || today;
-  const baseDue = allTerritories[selectedId]?.jatuh_tempo_audit || addFourMonths(tglMulaiIso);
+  const baseDue = tSnap?.jatuh_tempo_audit || addFourMonths(tglMulaiIso);
 
   await withButtonLock(e.currentTarget, async () => {
     await push(ref(db, `territories/${selectedId}/riwayat`), {
@@ -1119,6 +1155,7 @@ document.getElementById("auditContinueBtn")?.addEventListener("click", async (e)
       audit_notified_at: "",
       audit_warned_at: ""
     });
+    recordActivity("Perpanjang 4 Bln", tSnap, `Pemegang: ${pemegang}`);
     openDetail(selectedId);
     showToast("Masa pengerjaan diperpanjang 4 bulan.", "success");
   }, "Memperpanjang...");
@@ -1157,15 +1194,27 @@ document.getElementById("confirmFinishBtn")?.addEventListener("click", async (e)
   }
   const tglSelesai = parsedSelesai || getLocalDateStr(0);
   const tglMulaiIso = parseDDMMYYYYToISO(document.getElementById("fTglMulai").value) || tglSelesai;
+  const targetId = selectedId;
+  const tBefore = allTerritories[targetId];
+  const snapshotFields = {
+    pemegang: tBefore?.pemegang || "",
+    status: tBefore?.status || "Tersedia",
+    tanggal_mulai: tBefore?.tanggal_mulai || "",
+    jatuh_tempo_audit: tBefore?.jatuh_tempo_audit || "",
+    audit_notified_at: tBefore?.audit_notified_at || "",
+    audit_warned_at: tBefore?.audit_warned_at || "",
+    catatan: tBefore?.catatan || ""
+  };
 
   await withButtonLock(e.currentTarget, async () => {
-    await push(ref(db, `territories/${selectedId}/riwayat`), {
+    const pushedRef = await push(ref(db, `territories/${targetId}/riwayat`), {
       pemegang,
       tanggal_mulai: tglMulaiIso,
       keterangan: "Selesai & Dikembalikan",
       tanggal_kembali: tglSelesai
     });
-    await update(ref(db, `territories/${selectedId}`), {
+    const pushedKey = pushedRef.key;
+    await update(ref(db, `territories/${targetId}`), {
       pemegang: "",
       status: "Tersedia",
       tanggal_mulai: "",
@@ -1174,9 +1223,17 @@ document.getElementById("confirmFinishBtn")?.addEventListener("click", async (e)
       audit_warned_at: "",
       catatan: ""
     });
+    recordActivity("Selesai & Kembali", tBefore, `Selesai oleh ${pemegang}`);
     document.getElementById("finishConfirmBox").style.display = "none";
-    openDetail(selectedId);
-    showToast("Peta ditandai selesai & dikembalikan.", "success");
+    if (selectedId === targetId) openDetail(targetId);
+
+    showUndoToast(`Peta #${tBefore?.nomor || ""} dikembalikan.`, async () => {
+      await update(ref(db, `territories/${targetId}`), snapshotFields);
+      if (pushedKey) await remove(ref(db, `territories/${targetId}/riwayat/${pushedKey}`));
+      recordActivity("Batalkan Selesai", tBefore, `Dikembalikan ke ${snapshotFields.pemegang}`);
+      if (selectedId === targetId) openDetail(targetId);
+      showToast("Pengembalian peta dibatalkan.", "info");
+    });
   }, "Menyimpan...");
 });
 
@@ -1300,7 +1357,9 @@ window.deleteFmHistoryItem = async function (histKey, pemegangName) {
     confirmText: "Hapus"
   });
   if (!ok) return;
+  const tSnap = allTerritories[fmSelectedId];
   await remove(ref(db, `territories/${fmSelectedId}/riwayat/${histKey}`));
+  recordActivity("Hapus Riwayat", tSnap, pemegangName);
   showToast("Catatan riwayat dihapus.", "info");
 };
 
@@ -1343,10 +1402,12 @@ window.openFmFloatingEditor = function (id, preserveToast = false) {
 
   const inpPemegang = document.getElementById("fmPemegang");
   const inpCatatan = document.getElementById("fmCatatan");
+  const inpCatatanTetap = document.getElementById("fmCatatanTetap");
 
   inpPemegang.value = t.pemegang || "";
   setDDMMValue("fmTglMulai", "fmTglMulaiNative", t.tanggal_mulai || "");
   inpCatatan.value = t.catatan || "";
+  if (inpCatatanTetap) inpCatatanTetap.value = t.catatan_tetap || "";
 
   document.getElementById("fmNamaDaerah").value = t.nama || "";
   document.getElementById("fmKategori").value = t.kategori || "Umum";
@@ -1365,6 +1426,7 @@ window.openFmFloatingEditor = function (id, preserveToast = false) {
   inpPemegang.disabled = !canEdit;
   setDDMMDisabled("fmTglMulai", "fmTglMulaiPickerBtn", !canEdit);
   inpCatatan.disabled = !canEdit;
+  if (inpCatatanTetap) inpCatatanTetap.disabled = !canEditTerritory;
 
   document.getElementById("fmAttrPanel").style.display = canEditTerritory ? "block" : "none";
   document.getElementById("fmKdlField").style.display = hasTipe1Access ? "block" : "none";
@@ -1398,11 +1460,13 @@ document.getElementById("fmOpenMyMapsBtn")?.addEventListener("click", () => {
 
 document.getElementById("fmSaveBtn")?.addEventListener("click", async (e) => {
   if (!fmSelectedId || !canEditThisTerritory(allTerritories[fmSelectedId])) return;
-  const payload = buildPanelPayload("fm", allTerritories[fmSelectedId]);
+  const tSnap = allTerritories[fmSelectedId];
+  const payload = buildPanelPayload("fm", tSnap);
   if (!payload) return;
 
   await withButtonLock(e.currentTarget, async () => {
     await update(ref(db, `territories/${fmSelectedId}`), payload);
+    recordActivity("Simpan Peta", tSnap, payload.pemegang ? `Pemegang: ${payload.pemegang}` : "Status Tersedia");
     openFmFloatingEditor(fmSelectedId, true);
     showFmToast("Perubahan berhasil disimpan.");
   });
@@ -1419,6 +1483,7 @@ document.getElementById("fmShareWaBtn")?.addEventListener("click", () => {
     if (!payload) return;
     const targetId = fmSelectedId;
     savePromise = update(ref(db, `territories/${targetId}`), payload).then(() => {
+      recordActivity("Simpan & Kirim WA", t, payload.pemegang ? `Pemegang: ${payload.pemegang}` : "Status Tersedia");
       if (fmSelectedId === targetId) openFmFloatingEditor(targetId, true);
       showFmToast("Perubahan disimpan & membuka WhatsApp.");
     });
@@ -1428,6 +1493,7 @@ document.getElementById("fmShareWaBtn")?.addEventListener("click", () => {
   const pemegangVal = document.getElementById("fmPemegang").value.trim();
   const tglMulaiVal = parseDDMMYYYYToISO(document.getElementById("fmTglMulai").value) || document.getElementById("fmTglMulai").value.trim();
   const catatanVal = document.getElementById("fmCatatan").value.trim();
+  const catatanTetapVal = (document.getElementById("fmCatatanTetap")?.value || "").trim();
   const myMapsVal = safeHttpUrl(document.getElementById("fmMyMapsUrl").value) || safeHttpUrl(t.mymaps_url);
 
   let mapsLink = "";
@@ -1442,6 +1508,7 @@ document.getElementById("fmShareWaBtn")?.addEventListener("click", () => {
     pemegangVal ? `• Pemegang: ${pemegangVal}` : `• Status: Tersedia`,
     tglMulaiVal ? `• Mulai: ${formatDateDDMMYYYY(tglMulaiVal)}` : null,
     catatanVal ? `• Catatan: ${catatanVal}` : null,
+    catatanTetapVal ? `• Info Daerah: ${catatanTetapVal}` : null,
     mapsLink
   ].filter(Boolean);
 
@@ -1453,9 +1520,10 @@ document.getElementById("fmAuditContinueBtn")?.addEventListener("click", async (
   if (!fmSelectedId || !canEditTerritory) return;
   const pemegang = document.getElementById("fmPemegang").value.trim();
   if (!pemegang) return;
+  const tSnap = allTerritories[fmSelectedId];
   const today = getLocalDateStr(0);
   const tglMulaiIso = parseDDMMYYYYToISO(document.getElementById("fmTglMulai").value) || today;
-  const baseDue = allTerritories[fmSelectedId]?.jatuh_tempo_audit || addFourMonths(tglMulaiIso);
+  const baseDue = tSnap?.jatuh_tempo_audit || addFourMonths(tglMulaiIso);
 
   await withButtonLock(e.currentTarget, async () => {
     await push(ref(db, `territories/${fmSelectedId}/riwayat`), {
@@ -1470,6 +1538,7 @@ document.getElementById("fmAuditContinueBtn")?.addEventListener("click", async (
       audit_notified_at: "",
       audit_warned_at: ""
     });
+    recordActivity("Perpanjang 4 Bln", tSnap, `Pemegang: ${pemegang}`);
     openFmFloatingEditor(fmSelectedId, true);
     showFmToast("Masa pengerjaan diperpanjang 4 bulan.");
   }, "Memperpanjang...");
@@ -1508,15 +1577,27 @@ document.getElementById("fmConfirmFinishBtn")?.addEventListener("click", async (
   }
   const tglSelesai = parsedSelesai || getLocalDateStr(0);
   const tglMulaiIso = parseDDMMYYYYToISO(document.getElementById("fmTglMulai").value) || tglSelesai;
+  const targetId = fmSelectedId;
+  const tBefore = allTerritories[targetId];
+  const snapshotFields = {
+    pemegang: tBefore?.pemegang || "",
+    status: tBefore?.status || "Tersedia",
+    tanggal_mulai: tBefore?.tanggal_mulai || "",
+    jatuh_tempo_audit: tBefore?.jatuh_tempo_audit || "",
+    audit_notified_at: tBefore?.audit_notified_at || "",
+    audit_warned_at: tBefore?.audit_warned_at || "",
+    catatan: tBefore?.catatan || ""
+  };
 
   await withButtonLock(e.currentTarget, async () => {
-    await push(ref(db, `territories/${fmSelectedId}/riwayat`), {
+    const pushedRef = await push(ref(db, `territories/${targetId}/riwayat`), {
       pemegang,
       tanggal_mulai: tglMulaiIso,
       keterangan: "Selesai & Dikembalikan",
       tanggal_kembali: tglSelesai
     });
-    await update(ref(db, `territories/${fmSelectedId}`), {
+    const pushedKey = pushedRef.key;
+    await update(ref(db, `territories/${targetId}`), {
       pemegang: "",
       status: "Tersedia",
       tanggal_mulai: "",
@@ -1525,17 +1606,31 @@ document.getElementById("fmConfirmFinishBtn")?.addEventListener("click", async (
       audit_warned_at: "",
       catatan: ""
     });
+    recordActivity("Selesai & Kembali", tBefore, `Selesai oleh ${pemegang}`);
     document.getElementById("fmFinishConfirmBox").style.display = "none";
-    openFmFloatingEditor(fmSelectedId, true);
-    showFmToast("Peta ditandai selesai & dikembalikan.");
+    if (fmSelectedId === targetId) openFmFloatingEditor(targetId, true);
+
+    showUndoToast(`Peta #${tBefore?.nomor || ""} dikembalikan.`, async () => {
+      await update(ref(db, `territories/${targetId}`), snapshotFields);
+      if (pushedKey) await remove(ref(db, `territories/${targetId}/riwayat/${pushedKey}`));
+      recordActivity("Batalkan Selesai", tBefore, `Dikembalikan ke ${snapshotFields.pemegang}`);
+      if (fmSelectedId === targetId) openFmFloatingEditor(targetId, true);
+      showToast("Pengembalian peta dibatalkan.", "info");
+    });
   }, "Menyimpan...");
 });
+
+function syncFullMapLabels() {
+  syncPolygonNumLabels(fullMap, fullMapLabelGroup, fullMapPolygons, allTerritories);
+}
 
 function renderFullMap(shouldRefit = false) {
   if (!fullMap) {
     fullMap = L.map("fullMapCanvas", { preferCanvas: true }).setView([-6.89, 109.25], 11);
-    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { attribution: "© OSM" }).addTo(fullMap);
+    attachMapLayerToggle(fullMap, document.getElementById("fullMapCanvas"));
     fullMapLayerGroup = L.layerGroup().addTo(fullMap);
+    fullMapLabelGroup = L.layerGroup().addTo(fullMap);
+    fullMap.on("zoomend", syncFullMapLabels);
     shouldRefit = true;
   }
   fullMap.invalidateSize();
@@ -1587,7 +1682,43 @@ function renderFullMap(shouldRefit = false) {
     fullMap.fitBounds(groupBounds, { padding: [30, 30] });
     fullMapInitialFitted = true;
   }
+  syncFullMapLabels();
 }
+
+function searchAndFlyFullMap(showNotFound = false) {
+  const q = (document.getElementById("fullMapSearchInput")?.value || "").trim();
+  if (!q || !fullMap) return;
+
+  const match = findMapSearchMatch(allTerritories, q, isMyTerritory);
+  if (!match) {
+    if (showNotFound) showToast("Peta dengan kata kunci tersebut tidak ditemukan.", "info");
+    return;
+  }
+
+  if (!fullMapPolygons[match.id]) {
+    const kdlEl = document.getElementById("fullMapKdlSelect");
+    const statusEl = document.getElementById("fullMapStatusSelect");
+    if (kdlEl && !kdlEl.disabled) kdlEl.value = "ALL";
+    if (statusEl) statusEl.value = "ALL";
+    renderFullMap(false);
+  }
+
+  const poly = fullMapPolygons[match.id];
+  if (poly) {
+    fullMap.fitBounds(poly.getBounds(), { padding: [70, 70], maxZoom: 17 });
+    fullMapInitialFitted = true;
+    openFmFloatingEditor(match.id);
+  }
+}
+
+const fullMapSearchInput = document.getElementById("fullMapSearchInput");
+fullMapSearchInput?.addEventListener("input", debounce(() => searchAndFlyFullMap(false), 260));
+fullMapSearchInput?.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") {
+    e.preventDefault();
+    searchAndFlyFullMap(true);
+  }
+});
 
 document.getElementById("fullMapKdlSelect")?.addEventListener("change", () => renderFullMap(true));
 document.getElementById("fullMapStatusSelect")?.addEventListener("change", () => renderFullMap(true));
@@ -1705,6 +1836,23 @@ document.getElementById("applyBulkBtn")?.addEventListener("click", async (e) => 
   }
 
   const count = selectedBulkIds.size;
+  const resetSnapshots = {};
+  if (actionType === "reset") {
+    selectedBulkIds.forEach(id => {
+      const t = allTerritories[id];
+      if (!t) return;
+      resetSnapshots[id] = {
+        pemegang: t.pemegang || "",
+        status: t.status || "Tersedia",
+        tanggal_mulai: t.tanggal_mulai || "",
+        jatuh_tempo_audit: t.jatuh_tempo_audit || "",
+        audit_notified_at: t.audit_notified_at || "",
+        audit_warned_at: t.audit_warned_at || "",
+        catatan: t.catatan || ""
+      };
+    });
+  }
+
   await withButtonLock(btn, async () => {
     const updates = {};
     selectedBulkIds.forEach(id => {
@@ -1723,9 +1871,25 @@ document.getElementById("applyBulkBtn")?.addEventListener("click", async (e) => 
       }
     });
     await update(ref(db), updates);
+    recordActivity("Edit Massal", { id: "bulk", nomor: "-", nama: `${count} Peta` }, `${actionType}: ${actionVal || "-"}`);
     selectedBulkIds.clear();
     renderBulkList();
-    showToast(`${count} peta berhasil diperbarui.`, "success");
+
+    if (actionType === "reset" && Object.keys(resetSnapshots).length > 0) {
+      showUndoToast(`${count} peta direset menjadi Kosong.`, async () => {
+        const undoUpdates = {};
+        Object.entries(resetSnapshots).forEach(([tid, fields]) => {
+          Object.entries(fields).forEach(([k, v]) => {
+            undoUpdates[`territories/${tid}/${k}`] = v;
+          });
+        });
+        await update(ref(db), undoUpdates);
+        recordActivity("Batalkan Reset Massal", { id: "bulk", nomor: "-", nama: `${count} Peta` });
+        showToast("Reset massal dibatalkan.", "info");
+      });
+    } else {
+      showToast(`${count} peta berhasil diperbarui.`, "success");
+    }
   }, "Menerapkan...");
 });
 
@@ -1733,6 +1897,9 @@ document.getElementById("applyBulkBtn")?.addEventListener("click", async (e) => 
 window.switchPage = function (pageId) {
   if (pageId === "pageMembers" && !hasTipe1Access) return;
   if (pageId === "pageBulk" && !hasBulkAccess) return;
+
+  currentDesktopPage = pageId;
+  persistDesktopUiState();
 
   ["pageHome", "pageTerritories", "pageFullMap", "pageMembers", "pageBulk"].forEach(p => {
     const el = document.getElementById(p);
@@ -1986,13 +2153,81 @@ document.getElementById("downloadS13Btn")?.addEventListener("click", async (e) =
   }, "Menyusun PDF...");
 });
 
+// === LOG AKTIVITAS (AUDIT TRAIL) ===
+let latestAuditLogs = [];
+
+function renderAuditLogs() {
+  const listEl = document.getElementById("auditLogList");
+  if (!listEl) return;
+
+  const filtered = hasTipe1Access
+    ? latestAuditLogs
+    : latestAuditLogs.filter(item => {
+        const t = item.territory_id ? allTerritories[item.territory_id] : null;
+        return !t || isMyTerritory(t);
+      });
+
+  if (filtered.length === 0) {
+    listEl.innerHTML = `<div style="padding: 1.5rem 1rem; text-align: center; color: var(--muted); font-size: 0.84rem;">Belum ada catatan aktivitas terbaru.</div>`;
+    return;
+  }
+
+  listEl.innerHTML = filtered.map(item => `
+    <div class="hist-item">
+      <div style="min-width: 0; flex: 1;">
+        <strong>${escapeHtml(item.actor_name || "Pengguna")}</strong>
+        <span class="role-tag" style="margin-left: 0.25rem;">${escapeHtml(item.action || "Update")}</span>
+        <div style="font-size: 0.78rem; color: var(--text); margin-top: 0.18rem;">
+          ${item.territory_nomor && item.territory_nomor !== "-" ? `#${escapeHtml(item.territory_nomor)} ` : ""}${escapeHtml(item.territory_nama || "-")}${item.detail ? ` • ${escapeHtml(item.detail)}` : ""}
+        </div>
+      </div>
+      <div style="text-align: right; font-size: 0.72rem; color: var(--muted); flex-shrink: 0;">${escapeHtml(formatIndoTimestamp(item.timestamp))}</div>
+    </div>
+  `).join("");
+}
+
+function listenAuditLogs() {
+  if (!canEditTerritory) return;
+  if (auditLogUnsub) {
+    auditLogUnsub();
+    auditLogUnsub = null;
+  }
+  const q = query(ref(db, "audit_logs"), limitToLast(50));
+  auditLogUnsub = onValue(q, (snap) => {
+    latestAuditLogs = Object.values(snap.val() || {})
+      .sort((a, b) => (b.timestamp || "").localeCompare(a.timestamp || ""));
+    renderAuditLogs();
+  });
+}
+
+document.getElementById("openAuditLogBtn")?.addEventListener("click", () => {
+  if (!canEditTerritory) return;
+  renderAuditLogs();
+  document.getElementById("auditLogModal").style.display = "flex";
+});
+document.getElementById("closeAuditLogBtn")?.addEventListener("click", () => {
+  document.getElementById("auditLogModal").style.display = "none";
+});
+
 // === NOTIFIKASI IN-APP ===
+function getNotifSummaryCounts() {
+  const mineList = Object.values(allTerritories).filter(t => isMyTerritory(t));
+  return {
+    dueCount: mineList.filter(t => isAuditDue(t)).length,
+    warnCount: mineList.filter(t => isAuditWarning(t)).length
+  };
+}
+
 function renderNotifications() {
   const list = Object.values(allTerritories);
   const mineList = list.filter(t => isMyTerritory(t));
   const dueCards = mineList.filter(t => isAuditDue(t)).sort(sortByTerritoryNumber);
   const warnCards = mineList.filter(t => isAuditWarning(t)).sort(sortByTerritoryNumber);
   const unassignedCount = hasTipe1Access ? list.filter(t => !t.kdl).length : 0;
+
+  if (list.length > 0) {
+    maybeNotifyDueToday({ dueCount: dueCards.length, warnCount: warnCards.length });
+  }
 
   const totalNotif = dueCards.length + warnCards.length + (unassignedCount > 0 ? 1 : 0);
   const badgeEl = document.getElementById("notifBadgeCount");

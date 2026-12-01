@@ -319,3 +319,238 @@ export function initUpdatePasswordPrompt({ currentProfile, currentUser, db, ref,
     modal.style.display = "flex";
   }
 }
+
+export function showUndoToast(message, onUndo, duration = 5500) {
+  return showToast(message, "info", duration, {
+    label: "Urungkan",
+    onClick: onUndo
+  });
+}
+
+export function attachHolderAutocomplete(inputEl, getSuggestions) {
+  if (!inputEl || inputEl.dataset.acBound === "1") return;
+  inputEl.dataset.acBound = "1";
+  const parent = inputEl.parentElement;
+  if (parent) parent.style.position = "relative";
+
+  const listEl = document.createElement("div");
+  listEl.className = "holder-ac-dropdown";
+  parent?.appendChild(listEl);
+
+  const render = () => {
+    if (inputEl.disabled) {
+      listEl.style.display = "none";
+      return;
+    }
+    const q = inputEl.value.trim().toLowerCase();
+    const items = (getSuggestions() || [])
+      .filter((name) => !q || name.toLowerCase().includes(q))
+      .slice(0, 8);
+
+    if (items.length === 0 || (items.length === 1 && items[0].toLowerCase() === q)) {
+      listEl.style.display = "none";
+      return;
+    }
+
+    listEl.innerHTML = items
+      .map((name) => `<button type="button" class="holder-ac-item" data-val="${escapeHtml(name)}">${escapeHtml(name)}</button>`)
+      .join("");
+    listEl.style.display = "block";
+  };
+
+  listEl.addEventListener("mousedown", (e) => {
+    const btn = e.target.closest(".holder-ac-item");
+    if (!btn) return;
+    e.preventDefault();
+    inputEl.value = btn.dataset.val || "";
+    listEl.style.display = "none";
+    inputEl.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+
+  inputEl.addEventListener("focus", render);
+  inputEl.addEventListener("input", render);
+  inputEl.addEventListener("blur", () => {
+    setTimeout(() => { listEl.style.display = "none"; }, 140);
+  });
+}
+
+export function attachMapLayerToggle(mapInstance, containerEl) {
+  if (!mapInstance || !containerEl) return null;
+
+  const osmLayer = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    attribution: "© OSM"
+  });
+  const satLayer = L.tileLayer(
+    "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+    { attribution: "© Esri" }
+  );
+
+  let mode = localStorage.getItem("terita_map_mode") === "satellite" ? "satellite" : "street";
+  if (mode === "satellite") {
+    satLayer.addTo(mapInstance);
+    containerEl.setAttribute("data-map-mode", "satellite");
+  } else {
+    osmLayer.addTo(mapInstance);
+    containerEl.setAttribute("data-map-mode", "street");
+  }
+
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "map-layer-btn";
+  const syncLabel = () => {
+    btn.innerHTML = mode === "satellite"
+      ? `<svg class="ico ico-sm" viewBox="0 0 24 24"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/></svg><span>Peta Jalan</span>`
+      : `<svg class="ico ico-sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg><span>Satelit</span>`;
+  };
+  syncLabel();
+
+  L.DomEvent.disableClickPropagation(btn);
+  btn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    if (mode === "street") {
+      mapInstance.removeLayer(osmLayer);
+      satLayer.addTo(mapInstance);
+      mode = "satellite";
+    } else {
+      mapInstance.removeLayer(satLayer);
+      osmLayer.addTo(mapInstance);
+      mode = "street";
+    }
+    containerEl.setAttribute("data-map-mode", mode);
+    localStorage.setItem("terita_map_mode", mode);
+    syncLabel();
+  });
+
+  containerEl.appendChild(btn);
+  return btn;
+}
+
+export function initBrowserNotifSupport(getSummaryFn) {
+  const enableBtn = document.getElementById("enableBrowserNotifBtn");
+  if (!enableBtn || !("Notification" in window)) return;
+
+  const syncBtn = () => {
+    enableBtn.style.display = Notification.permission === "default" ? "inline-flex" : "none";
+  };
+  syncBtn();
+
+  enableBtn.addEventListener("click", async () => {
+    try {
+      const perm = await Notification.requestPermission();
+      syncBtn();
+      if (perm === "granted") {
+        showToast("Notifikasi browser diaktifkan.", "success");
+        maybeNotifyDueToday(getSummaryFn());
+      } else {
+        showToast("Izin notifikasi tidak diberikan.", "info");
+      }
+    } catch {}
+  });
+}
+
+export function maybeNotifyDueToday({ dueCount = 0, warnCount = 0 } = {}) {
+  if (!("Notification" in window) || Notification.permission !== "granted") return;
+  if (dueCount + warnCount === 0) return;
+
+  const today = new Date().toISOString().slice(0, 10);
+  if (localStorage.getItem("terita_browser_notif_date") === today) return;
+  localStorage.setItem("terita_browser_notif_date", today);
+
+  const parts = [];
+  if (dueCount > 0) parts.push(`${dueCount} perlu audit`);
+  if (warnCount > 0) parts.push(`${warnCount} segera jatuh tempo`);
+
+  try {
+    new Notification("Pengingat Peta Terita", {
+      body: `Ada ${parts.join(" dan ")}. Ketuk untuk cek.`,
+      icon: "icons/icon-192.png"
+    });
+  } catch {}
+}
+
+export function initFirstTimeTour(userKey, isDesktop = false) {
+  if (!userKey) return;
+  const storageKey = `terita_tour_v1_${userKey}`;
+  if (localStorage.getItem(storageKey) === "1") return;
+
+  const steps = [
+    {
+      title: "1. Cari & Filter Daerah Cepat",
+      body: isDesktop
+        ? "Buka tab Daftar Peta atau tekan Ctrl+K untuk mencari nomor daerah, nama jalan, atau pemegang dalam sekejap."
+        : "Buka menu Daftar Peta di bawah, lalu pakai kotak cari dan Filter untuk menemukan peta berdasarkan KDL atau status."
+    },
+    {
+      title: "2. Cek Batas Wilayah & Info Tetap",
+      body: "Ketuk kartu daerah untuk melihat poligon peta (bisa ganti tampilan Peta Jalan / Satelit) serta membaca Info Tetap Daerah dari lapangan."
+    },
+    {
+      title: "3. Simpan Otomatis Saat Kirim WA",
+      body: "Isi pemegang & tanggal mulai — jatuh tempo 4 bulan dihitung otomatis. Klik Kirim WA untuk langsung menyimpan sekaligus mengirim detail ke WhatsApp."
+    }
+  ];
+
+  let stepIdx = 0;
+  const backdrop = document.createElement("div");
+  backdrop.className = "terita-dialog-backdrop";
+  backdrop.style.display = "flex";
+  backdrop.style.zIndex = "9550";
+
+  const render = () => {
+    const s = steps[stepIdx];
+    const isLast = stepIdx === steps.length - 1;
+    backdrop.innerHTML = `
+      <div class="terita-dialog-card" role="dialog" aria-modal="true">
+        <div class="tour-step-dots">
+          ${steps.map((_, idx) => `<span class="tour-dot ${idx === stepIdx ? "active" : ""}"></span>`).join("")}
+        </div>
+        <h3 class="terita-dialog-title">${escapeHtml(s.title)}</h3>
+        <p class="terita-dialog-message">${escapeHtml(s.body)}</p>
+        <div class="terita-dialog-actions" style="justify-content: space-between;">
+          <button type="button" class="btn-sm tour-skip-btn" style="color: var(--muted);">Lewati</button>
+          <button type="button" class="btn-sm terita-dialog-confirm is-primary tour-next-btn">${isLast ? "Selesai" : "Lanjut →"}</button>
+        </div>
+      </div>
+    `;
+  };
+
+  const finish = () => {
+    localStorage.setItem(storageKey, "1");
+    backdrop.remove();
+  };
+
+  backdrop.addEventListener("click", (e) => {
+    if (e.target.closest(".tour-skip-btn") || e.target === backdrop) {
+      finish();
+    } else if (e.target.closest(".tour-next-btn")) {
+      if (stepIdx < steps.length - 1) {
+        stepIdx++;
+        render();
+      } else {
+        finish();
+      }
+    }
+  });
+
+  render();
+  document.body.appendChild(backdrop);
+}
+
+export function syncPolygonNumLabels(mapInstance, labelGroup, polygonsMap, allTerritories, minZoom = 15) {
+  if (!mapInstance || !labelGroup || typeof L === "undefined") return;
+  labelGroup.clearLayers();
+  if (mapInstance.getZoom() < minZoom) return;
+
+  Object.entries(polygonsMap || {}).forEach(([id, poly]) => {
+    const t = allTerritories?.[id];
+    if (!t || !t.nomor) return;
+    L.marker(poly.getBounds().getCenter(), {
+      interactive: false,
+      icon: L.divIcon({
+        className: "poly-label-anchor",
+        iconSize: [0, 0],
+        html: `<div class="poly-num-label" style="display: inline-block; transform: translate(-50%, -50%);">#${escapeHtml(t.nomor)}</div>`
+      })
+    }).addTo(labelGroup);
+  });
+}
