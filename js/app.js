@@ -12,7 +12,7 @@ import {
   TIPE1_LABELS,
   TIPE2_LABELS,
   KDL_LIST,
-  WELCOME_WEBHOOK_URL,
+  sendMemberWebhook,
   escapeHtml,
   safeHttpUrl,
   emailToKey,
@@ -408,22 +408,14 @@ document.getElementById("addMemberBtn")?.addEventListener("click", async (e) => 
       showToast(`Anggota ${finalName} berhasil ditambahkan.`, "success");
     }
 
-    if (WELCOME_WEBHOOK_URL && WELCOME_WEBHOOK_URL.startsWith("https://")) {
-      const roleSummary = formatMemberHeadline(normalizeMember(newMemberData));
-      fetch(WELCOME_WEBHOOK_URL, {
-        method: "POST",
-        mode: "no-cors",
-        headers: { "Content-Type": "text/plain" },
-        body: JSON.stringify({
-          action: "welcome_member",
-          email,
-          name: finalName,
-          role_summary: roleSummary,
-          auth_type: authType,
-          temp_password: authType === "password" ? tempPassword : ""
-        })
-      }).catch(() => {});
-    }
+    sendMemberWebhook(currentUser || auth?.currentUser, {
+      action: "welcome_member",
+      email,
+      name: finalName,
+      role_summary: formatMemberHeadline(normalizeMember(newMemberData)),
+      auth_type: authType,
+      temp_password: authType === "password" ? tempPassword : ""
+    });
   });
 });
 
@@ -502,14 +494,10 @@ document.getElementById("deleteEditMemberBtn")?.addEventListener("click", async 
 
   await withButtonLock(btn, async () => {
     await remove(ref(db, `users/${emailToKey(targetEmail)}`));
-    if (WELCOME_WEBHOOK_URL && WELCOME_WEBHOOK_URL.startsWith("https://")) {
-      fetch(WELCOME_WEBHOOK_URL, {
-        method: "POST",
-        mode: "no-cors",
-        headers: { "Content-Type": "text/plain" },
-        body: JSON.stringify({ action: "delete_member", email: targetEmail })
-      }).catch(() => {});
-    }
+    sendMemberWebhook(currentUser || auth?.currentUser, {
+      action: "delete_member",
+      email: targetEmail
+    });
     document.getElementById("editMemberModal").style.display = "none";
     editingMemberEmail = null;
     showToast("Akses anggota dihapus.", "info");

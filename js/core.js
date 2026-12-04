@@ -14,7 +14,27 @@ export const TIPE2_LABELS = {
 export const KDL_LIST = ["KDL Pemalang", "KDL Tegal Timur", "KDL Tegal Barat"];
 
 export const WELCOME_WEBHOOK_URL =
-  "https://script.google.com/macros/s/AKfycbzeUTW8a2VnDdj9qakYhyOiwZFtI3AakLMpLIV1KqBl9mGxtTRntneLUsJj7iWlxmCpbQ/exec";
+  "https://script.google.com/macros/s/AKfycbxeji_4ZmGkSH5EbISAvxnMbVc6VsflMx3HaMpmv_R2GAnT1z67RyZ-S3NXZxFb3H8aMQ/exec";
+
+export async function sendMemberWebhook(user, payload = {}) {
+  if (!WELCOME_WEBHOOK_URL || !WELCOME_WEBHOOK_URL.startsWith("https://")) return;
+  let idToken = "";
+  try {
+    if (user && typeof user.getIdToken === "function") {
+      idToken = await user.getIdToken();
+    }
+  } catch {}
+  if (!idToken) return;
+  return fetch(WELCOME_WEBHOOK_URL, {
+    method: "POST",
+    mode: "no-cors",
+    headers: { "Content-Type": "text/plain" },
+    body: JSON.stringify({
+      ...payload,
+      id_token: idToken
+    })
+  }).catch(() => {});
+}
 
 export function escapeHtml(str) {
   return String(str ?? "")

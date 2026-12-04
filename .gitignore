@@ -1,0 +1,15 @@
+# Folder cadangan lokal
+_backup_v1/
+
+# Konfigurasi & kredensial lokal
+.clasp.json
+.clasprc.json
+.env
+.env.*
+*serviceAccount*.json
+*-firebase-adminsdk-*.json
+
+# File sistem & log sementara
+.DS_Store
+Thumbs.db
+*.log
