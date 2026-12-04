@@ -448,15 +448,16 @@ export function initBrowserNotifSupport(getSummaryFn) {
   });
 }
 
-export function maybeNotifyDueToday({ dueCount = 0, warnCount = 0 } = {}) {
+export function maybeNotifyDueToday({ dueCount = 0, warnCount = 0, anomalyCount = 0 } = {}) {
   if (!("Notification" in window) || Notification.permission !== "granted") return;
-  if (dueCount + warnCount === 0) return;
+  if (dueCount + warnCount + anomalyCount === 0) return;
 
   const today = new Date().toISOString().slice(0, 10);
   if (localStorage.getItem("terita_browser_notif_date") === today) return;
   localStorage.setItem("terita_browser_notif_date", today);
 
   const parts = [];
+  if (anomalyCount > 0) parts.push(`${anomalyCount} data kartu perlu diperbaiki`);
   if (dueCount > 0) parts.push(`${dueCount} perlu audit`);
   if (warnCount > 0) parts.push(`${warnCount} segera jatuh tempo`);
 
@@ -552,5 +553,67 @@ export function syncPolygonNumLabels(mapInstance, labelGroup, polygonsMap, allTe
         html: `<div class="poly-num-label" style="display: inline-block; transform: translate(-50%, -50%);">#${escapeHtml(t.nomor)}</div>`
       })
     }).addTo(labelGroup);
+  });
+}
+
+export function bindDelegatedLists({
+  onEditMember,
+  onOpenHomeActive,
+  onOpenKdlFilter,
+  onOpenTerritory,
+  onDeleteHistory,
+  onDeleteFmHistory,
+  onToggleBulk,
+  onOpenNotifUnassigned,
+  onOpenNotifTerritory
+} = {}) {
+  document.getElementById("memberList")?.addEventListener("click", (e) => {
+    const row = e.target.closest("[data-edit-email]");
+    if (row && onEditMember) onEditMember(row.dataset.editEmail);
+  });
+
+  document.getElementById("homeActiveList")?.addEventListener("click", (e) => {
+    const row = e.target.closest("[data-tid]");
+    if (row && onOpenHomeActive) onOpenHomeActive(row.dataset.tid);
+  });
+
+  document.getElementById("kdlBreakdown")?.addEventListener("click", (e) => {
+    const tag = e.target.closest("[data-kdl-tag]");
+    if (tag && onOpenKdlFilter) {
+      onOpenKdlFilter(tag.dataset.kdl || "", tag.dataset.kdlTag || "");
+      return;
+    }
+    const row = e.target.closest("[data-kdl]");
+    if (row && onOpenKdlFilter) onOpenKdlFilter(row.dataset.kdl || "", "");
+  });
+
+  document.getElementById("territoryList")?.addEventListener("click", (e) => {
+    const row = e.target.closest("[data-tid]");
+    if (row && onOpenTerritory) onOpenTerritory(row.dataset.tid);
+  });
+
+  document.getElementById("historyList")?.addEventListener("click", (e) => {
+    const btn = e.target.closest(".js-del-hist");
+    if (btn && onDeleteHistory) onDeleteHistory(btn.dataset.histKey, btn.dataset.histHolder || "");
+  });
+
+  document.getElementById("fmHistoryList")?.addEventListener("click", (e) => {
+    const btn = e.target.closest(".js-del-hist");
+    if (btn && onDeleteFmHistory) onDeleteFmHistory(btn.dataset.histKey, btn.dataset.histHolder || "");
+  });
+
+  document.getElementById("bulkTerritoryList")?.addEventListener("click", (e) => {
+    const row = e.target.closest("[data-bulk-id]");
+    if (row && onToggleBulk) onToggleBulk(row.dataset.bulkId);
+  });
+
+  document.getElementById("notifListContainer")?.addEventListener("click", (e) => {
+    const item = e.target.closest("[data-notif-action], [data-tid]");
+    if (!item) return;
+    if (item.dataset.notifAction === "unassigned" && onOpenNotifUnassigned) {
+      onOpenNotifUnassigned();
+    } else if (item.dataset.tid && onOpenNotifTerritory) {
+      onOpenNotifTerritory(item.dataset.tid);
+    }
   });
 }

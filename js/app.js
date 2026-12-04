@@ -42,7 +42,11 @@ import {
   loadSessionState,
   buildActivityEntry,
   computeHomeStats,
-  findMapSearchMatch
+  findMapSearchMatch,
+  validateTerritoryHolderAndDate,
+  isIncompleteTerritoryData,
+  describeTerritoryAnomaly,
+  canReceiveAnomalyNotifForTerritory
 } from "./core.js";
 import {
   showToast,
@@ -60,7 +64,8 @@ import {
   initBrowserNotifSupport,
   maybeNotifyDueToday,
   initFirstTimeTour,
-  syncPolygonNumLabels
+  syncPolygonNumLabels,
+  bindDelegatedLists
 } from "./ui.js";
 
 let currentUser = null;
@@ -106,6 +111,16 @@ initModalDismissals();
 bindMemberAuthTypeControls();
 attachHolderAutocomplete(document.getElementById("fPemegang"), () => collectHolderSuggestions(allMembers, allTerritories));
 initBrowserNotifSupport(() => getNotifSummaryCounts());
+bindDelegatedLists({
+  onEditMember: (email) => window.openEditMemberModal(email),
+  onOpenHomeActive: (tid) => window.openDetail(tid),
+  onOpenKdlFilter: (kdl, tipe) => window.openFilteredList(kdl, "", tipe),
+  onOpenTerritory: (tid) => window.openDetail(tid),
+  onDeleteHistory: (histKey, holder) => window.deleteHistoryItem(histKey, holder),
+  onToggleBulk: (tid) => window.toggleBulkItem(tid),
+  onOpenNotifUnassigned: () => { window.closeNotifModal(); window.openFilteredList("UNASSIGNED"); },
+  onOpenNotifTerritory: (tid) => { window.closeNotifModal(); window.switchPage("pageTerritories"); window.openDetail(tid); }
+});
 
 function persistMobileUiState() {
   if (!uiReadyToPersist) return;
@@ -290,10 +305,9 @@ function renderMembers() {
   listEl.innerHTML = membersArr.map(m => {
     const displayName = m.name || m.email.split("@")[0];
     const headline = formatMemberHeadline(m);
-    const emailAttr = escapeHtml(m.email).replace(/'/g, "&#39;");
 
     return `
-      <div class="member-row" onclick="openEditMemberModal('${emailAttr}')">
+      <div class="member-row" data-edit-email="${escapeHtml(m.email)}">
         <div class="member-avatar">${escapeHtml(getInitials(displayName))}</div>
         <div class="member-info">
           <div class="member-name-row">
@@ -566,7 +580,7 @@ function renderHomeBottomWidgets() {
     const holder = isKdlHolder ? "Daerah Kelompok" : rawHolder;
     const dueTag = t.jatuh_tempo_audit ? ` • Tempo ${formatDateDDMMYYYY(t.jatuh_tempo_audit)}` : "";
     return `
-      <div class="home-active-row" onclick="openDetail('${escapeHtml(t.id)}')">
+      <div class="home-active-row" data-tid="${escapeHtml(t.id)}">
         <div style="min-width: 0; flex: 1;">
           <div class="home-active-title">${escapeHtml(title)}</div>
           <div class="home-active-sub">${escapeHtml(kdl)} • ${escapeHtml(holder)}${escapeHtml(dueTag)}</div>
@@ -610,12 +624,12 @@ function renderHomeOverview() {
     const pct = sub.length > 0 ? Math.round((worked / sub.length) * 100) : 0;
 
     return `
-      <div class="kdl-summary-row" onclick="openFilteredList('${escapeHtml(k)}')">
+      <div class="kdl-summary-row" data-kdl="${escapeHtml(k)}">
         <div class="kdl-row-top">
           <div class="kdl-title-inline">
             <strong>${escapeHtml(formatShortKdl(k))}</strong>
-            <span class="dk-tag kdl-inline-tag" onclick="event.stopPropagation(); openFilteredList('${escapeHtml(k)}', '', 'DK')">Kelompok: ${dkCount}</span>
-            <span class="pw-tag kdl-inline-tag" onclick="event.stopPropagation(); openFilteredList('${escapeHtml(k)}', '', 'PW')">KPW: ${pwCount}</span>
+            <span class="dk-tag kdl-inline-tag" data-kdl="${escapeHtml(k)}" data-kdl-tag="DK">Kelompok: ${dkCount}</span>
+            <span class="pw-tag kdl-inline-tag" data-kdl="${escapeHtml(k)}" data-kdl-tag="PW">KPW: ${pwCount}</span>
           </div>
           <span style="color:var(--muted); font-size:0.78rem; flex-shrink:0;">${worked} / ${sub.length} peta</span>
         </div>
@@ -627,7 +641,7 @@ function renderHomeOverview() {
     const unassigned = list.filter(t => !t.kdl).length;
     if (unassigned > 0) {
       html += `
-        <div class="kdl-summary-row" onclick="openFilteredList('UNASSIGNED')">
+        <div class="kdl-summary-row" data-kdl="UNASSIGNED">
           <div class="kdl-row-top">
             <span style="color:var(--warning); font-weight:600;">Belum Masuk KDL</span>
             <span style="color:var(--muted); font-size:0.78rem;">${unassigned} peta</span>
@@ -757,7 +771,7 @@ function renderList() {
     const stateClass = due ? "is-due" : (warn ? "is-warn" : "");
 
     return `
-      <div class="list-item ${stateClass} ${selClass}" onclick="openDetail('${escapeHtml(t.id)}')">
+      <div class="list-item ${stateClass} ${selClass}" data-tid="${escapeHtml(t.id)}">
         <div class="item-left">
           <span class="item-num">#${escapeHtml(t.nomor)}</span>
           <div class="item-info">
@@ -824,8 +838,8 @@ function renderBulkList() {
     const idAttr = escapeHtml(t.id);
 
     return `
-      <div class="list-item" data-bulk-id="${idAttr}" onclick="toggleBulkItem('${idAttr}')">
-        <input type="checkbox" class="bulk-check" style="display: block;" ${checked} onclick="event.stopPropagation(); toggleBulkItem('${idAttr}')">
+      <div class="list-item" data-bulk-id="${idAttr}">
+        <input type="checkbox" class="bulk-check" style="display: block;" ${checked}>
         <div class="item-left">
           <span class="item-num">#${escapeHtml(t.nomor)}</span>
           <div class="item-info">
@@ -1179,7 +1193,6 @@ function renderHistoryList(t) {
 
   histEl.innerHTML = entries.map(([histKey, r]) => {
     const safePemegang = escapeHtml(r.pemegang);
-    const pemegangArg = escapeHtml(r.pemegang || "").replace(/'/g, "\\'");
     return `
       <div class="hist-item">
         <div style="min-width: 0; flex: 1;">
@@ -1190,7 +1203,7 @@ function renderHistoryList(t) {
           ${escapeHtml(formatDateDDMMYYYY(r.tanggal_mulai))}<br>s/d ${escapeHtml(formatDateDDMMYYYY(r.tanggal_kembali))}
         </div>
         ${editHistoryMode ? `
-          <button type="button" class="btn-sm btn-logout" style="padding: 0.2rem 0.45rem; margin-left: 0.35rem; font-size: 0.7rem;" onclick="deleteHistoryItem('${escapeHtml(histKey)}', '${pemegangArg}')">
+          <button type="button" class="btn-sm btn-logout js-del-hist" data-hist-key="${escapeHtml(histKey)}" data-hist-holder="${escapeHtml(r.pemegang || "")}" style="padding: 0.2rem 0.45rem; margin-left: 0.35rem; font-size: 0.7rem;">
             Hapus
           </button>
         ` : ""}
@@ -1367,6 +1380,14 @@ document.getElementById("fTglMulai")?.addEventListener("input", refreshMobileDue
 function buildMobileSavePayload(t) {
   const pemegang = document.getElementById("fPemegang").value.trim();
   const tglMulai = document.getElementById("fTglMulai").value;
+  const valCheck = validateTerritoryHolderAndDate(pemegang, tglMulai);
+  if (!valCheck.ok) {
+    showToast(valCheck.message, "warning", 4000);
+    const focusId = valCheck.missingField === "date" ? "fTglMulai" : "fPemegang";
+    document.getElementById(focusId)?.focus();
+    return null;
+  }
+
   let jatuhTempo = "";
   const isNewCycle = tglMulai !== t.tanggal_mulai || !t.jatuh_tempo_audit;
 
@@ -1379,6 +1400,7 @@ function buildMobileSavePayload(t) {
     status: pemegang ? "Sedang Dikerjakan" : "Tersedia",
     tanggal_mulai: tglMulai,
     jatuh_tempo_audit: jatuhTempo,
+    anomaly_notified_at: "",
     catatan: document.getElementById("fCatatan").value.trim()
   };
 
@@ -1407,6 +1429,7 @@ document.getElementById("saveBtn")?.addEventListener("click", async (e) => {
   if (!selectedId || !canEditThisTerritory(allTerritories[selectedId])) return;
   const tSnap = allTerritories[selectedId];
   const payload = buildMobileSavePayload(tSnap);
+  if (!payload) return;
 
   await withButtonLock(e.currentTarget, async () => {
     await update(ref(db, `territories/${selectedId}`), payload);
@@ -1424,6 +1447,7 @@ document.getElementById("shareWaBtn")?.addEventListener("click", () => {
   let savePromise = null;
   if (canEditThisTerritory(t)) {
     const payload = buildMobileSavePayload(t);
+    if (!payload) return;
     const targetId = selectedId;
     savePromise = update(ref(db, `territories/${targetId}`), payload).then(() => {
       recordActivity("Simpan & Kirim WA", t, payload.pemegang ? `Pemegang: ${payload.pemegang}` : "Status Tersedia");
@@ -1944,10 +1968,12 @@ document.getElementById("closeAuditLogBtn")?.addEventListener("click", () => {
 
 // === NOTIFIKASI IN-APP ===
 function getNotifSummaryCounts() {
-  const mineList = Object.values(allTerritories).filter(t => isMyTerritory(t));
+  const list = Object.values(allTerritories);
+  const mineList = list.filter(t => isMyTerritory(t));
   return {
     dueCount: mineList.filter(t => isAuditDue(t)).length,
-    warnCount: mineList.filter(t => isAuditWarning(t)).length
+    warnCount: mineList.filter(t => isAuditWarning(t)).length,
+    anomalyCount: list.filter(t => isIncompleteTerritoryData(t) && canReceiveAnomalyNotifForTerritory(currentProfile, t)).length
   };
 }
 
@@ -1956,13 +1982,20 @@ function renderNotifications() {
   const mineList = list.filter(t => isMyTerritory(t));
   const dueCards = mineList.filter(t => isAuditDue(t)).sort(sortByTerritoryNumber);
   const warnCards = mineList.filter(t => isAuditWarning(t)).sort(sortByTerritoryNumber);
+  const anomalyCards = list
+    .filter(t => isIncompleteTerritoryData(t) && canReceiveAnomalyNotifForTerritory(currentProfile, t))
+    .sort(sortByTerritoryNumber);
   const unassignedCount = hasTipe1Access ? list.filter(t => !t.kdl).length : 0;
 
   if (list.length > 0) {
-    maybeNotifyDueToday({ dueCount: dueCards.length, warnCount: warnCards.length });
+    maybeNotifyDueToday({
+      dueCount: dueCards.length,
+      warnCount: warnCards.length,
+      anomalyCount: anomalyCards.length
+    });
   }
 
-  const totalNotif = dueCards.length + warnCards.length + (unassignedCount > 0 ? 1 : 0);
+  const totalNotif = anomalyCards.length + dueCards.length + warnCards.length + (unassignedCount > 0 ? 1 : 0);
   const badgeEl = document.getElementById("notifBadgeCount");
   if (badgeEl) {
     if (totalNotif > 0) {
@@ -1989,9 +2022,22 @@ function renderNotifications() {
   if (viewAllBtn) viewAllBtn.style.display = (dueCards.length + warnCards.length) > 0 ? "block" : "none";
 
   let html = "";
+  html += anomalyCards.map(t => `
+    <div class="list-item is-due" data-tid="${escapeHtml(t.id)}" style="border: 1px solid rgba(239, 68, 68, 0.35); border-radius: 12px; background: rgba(239, 68, 68, 0.06);">
+      <div class="item-left">
+        <span class="item-num">#${escapeHtml(t.nomor)}</span>
+        <div class="item-info">
+          <div class="item-title">${escapeHtml(cleanTerritoryName(t))}</div>
+          <div class="item-sub">${escapeHtml(describeTerritoryAnomaly(t))}</div>
+        </div>
+      </div>
+      <span class="badge b-due">Data Kurang</span>
+    </div>
+  `).join("");
+
   if (unassignedCount > 0) {
     html += `
-      <div class="list-item" onclick="closeNotifModal(); openFilteredList('UNASSIGNED');" style="border: 1px solid rgba(245, 158, 11, 0.35); border-radius: 12px; background: rgba(245, 158, 11, 0.08);">
+      <div class="list-item" data-notif-action="unassigned" style="border: 1px solid rgba(245, 158, 11, 0.35); border-radius: 12px; background: rgba(245, 158, 11, 0.08);">
         <div class="item-info">
           <div class="item-title" style="color: var(--warning);">Peta Belum Masuk KDL</div>
           <div class="item-sub">Ada ${unassignedCount} peta belum diatur wilayah KDL-nya. Ketuk untuk cek.</div>
@@ -2002,7 +2048,7 @@ function renderNotifications() {
   }
 
   html += dueCards.map(t => `
-    <div class="list-item is-due" onclick="closeNotifModal(); switchPage('pageTerritories'); openDetail('${escapeHtml(t.id)}');" style="border: 1px solid var(--border); border-radius: 12px;">
+    <div class="list-item is-due" data-tid="${escapeHtml(t.id)}" style="border: 1px solid var(--border); border-radius: 12px;">
       <div class="item-left">
         <span class="item-num">#${escapeHtml(t.nomor)}</span>
         <div class="item-info">
@@ -2015,7 +2061,7 @@ function renderNotifications() {
   `).join("");
 
   html += warnCards.map(t => `
-    <div class="list-item is-warn" onclick="closeNotifModal(); switchPage('pageTerritories'); openDetail('${escapeHtml(t.id)}');" style="border: 1px solid var(--border); border-radius: 12px;">
+    <div class="list-item is-warn" data-tid="${escapeHtml(t.id)}" style="border: 1px solid var(--border); border-radius: 12px;">
       <div class="item-left">
         <span class="item-num">#${escapeHtml(t.nomor)}</span>
         <div class="item-info">

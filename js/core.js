@@ -417,3 +417,55 @@ export function findMapSearchMatch(allTerritories = {}, rawQuery = "", filterFn 
     return hay.includes(q);
   }) || null;
 }
+
+export function validateTerritoryHolderAndDate(pemegang, tglMulaiIso) {
+  const hasHolder = Boolean(String(pemegang || "").trim());
+  const hasDate = Boolean(String(tglMulaiIso || "").trim());
+  if (hasHolder && !hasDate) {
+    return {
+      ok: false,
+      missingField: "date",
+      message: "Tanggal Mulai wajib diisi jika Pemegang sudah diisi."
+    };
+  }
+  if (!hasHolder && hasDate) {
+    return {
+      ok: false,
+      missingField: "holder",
+      message: "Pemegang / Yang Mengerjakan wajib diisi jika Tanggal Mulai terisi (atau kosongkan keduanya agar Tersedia)."
+    };
+  }
+  return { ok: true, missingField: null, message: "" };
+}
+
+export function isIncompleteTerritoryData(t) {
+  if (!t) return false;
+  const hasHolder = Boolean(String(t.pemegang || "").trim());
+  const hasStart = Boolean(String(t.tanggal_mulai || "").trim());
+  const hasDue = Boolean(String(t.jatuh_tempo_audit || "").trim());
+  return (hasHolder && (!hasStart || !hasDue)) || (!hasHolder && (hasStart || hasDue));
+}
+
+export function describeTerritoryAnomaly(t) {
+  const hasHolder = Boolean(String(t?.pemegang || "").trim());
+  const hasStart = Boolean(String(t?.tanggal_mulai || "").trim());
+  if (hasHolder && !hasStart) {
+    return `${t.pemegang} (${formatShortKdl(t.kdl)}) • Tanggal mulai kosong — segera lengkapi`;
+  }
+  if (!hasHolder && hasStart) {
+    return `${formatShortKdl(t.kdl)} • Tanggal mulai terisi tanpa pemegang — segera perbaiki`;
+  }
+  return `${t?.pemegang || "-"} (${formatShortKdl(t?.kdl)}) • Jatuh tempo belum tercatat — simpan ulang kartu`;
+}
+
+export function canReceiveAnomalyNotifForTerritory(profile, territory) {
+  if (!profile || !territory) return false;
+  const isHambaOrAsisten =
+    profile.role_daerah === "hamba_daerah" ||
+    profile.role_daerah === "asisten_hamba_daerah";
+  if (!isHambaOrAsisten) return false;
+  if (profile.kdl) {
+    return Boolean(territory.kdl) && profile.kdl === territory.kdl;
+  }
+  return true;
+}
