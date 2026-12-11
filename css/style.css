@@ -913,6 +913,14 @@ main { max-width: 680px; width: 100%; margin: 0.85rem auto; padding: 0 0.9rem; }
 /* Pastikan map-layer-btn di Peta Sebaran naik saat kartu preview tampil */
 .fullmap-stage.has-preview .map-layer-btn { bottom: 124px; transition: bottom 0.15s ease; }
 
+/* Mobile detail header: ikon printer saja agar tidak turun 2 baris */
+#detailModal .print-status-pill {
+  padding: 0.22rem 0.42rem;
+}
+#detailModal .print-status-pill span {
+  display: none;
+}
+
 /* Bottom nav aman untuk 5 tab di layar HP */
 .bottom-nav { max-width: 455px; width: calc(100% - 1.1rem); padding: 0.34rem 0.25rem; }
 .bnav-btn { font-size: 0.65rem; min-width: 0; padding: 0.34rem 0.15rem; }
