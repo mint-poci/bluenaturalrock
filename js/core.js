@@ -405,6 +405,40 @@ export function computeHomeStats(list = []) {
   return { activeItems, curYear, prevYear, thisYearCount, lastYearCount, allTimeCount, totalCount, pct };
 }
 
+export function getTerritoryHistoryHolders(t) {
+  if (!t?.riwayat) return [];
+  const list = [];
+  const seen = new Set();
+  Object.values(t.riwayat).forEach((r) => {
+    const name = String(r?.pemegang || "").trim();
+    if (!name) return;
+    const key = name.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      list.push(name);
+    }
+  });
+  return list;
+}
+
+export function matchesTerritorySearch(t, rawQuery = "") {
+  const q = String(rawQuery || "").trim().toLowerCase();
+  if (!q) {
+    return { matched: true, matchedHistoryNames: [], matchedViaHistoryOnly: false };
+  }
+
+  const activeHay = `#${t?.nomor || ""} ${t?.nomor || ""} ${cleanTerritoryName(t)} ${t?.pemegang || ""} ${t?.kdl || ""} ${t?.kategori || ""}`.toLowerCase();
+  const activeMatch = activeHay.includes(q);
+  const activeHolderMatch = String(t?.pemegang || "").toLowerCase().includes(q);
+
+  const historyNames = getTerritoryHistoryHolders(t);
+  const matchedHistoryNames = historyNames.filter((name) => name.toLowerCase().includes(q));
+  const matched = activeMatch || matchedHistoryNames.length > 0;
+  const matchedViaHistoryOnly = !activeHolderMatch && matchedHistoryNames.length > 0;
+
+  return { matched, matchedHistoryNames, matchedViaHistoryOnly };
+}
+
 export function findMapSearchMatch(allTerritories = {}, rawQuery = "", filterFn = null) {
   const q = String(rawQuery || "").trim().toLowerCase();
   if (!q) return null;
@@ -412,10 +446,185 @@ export function findMapSearchMatch(allTerritories = {}, rawQuery = "", filterFn 
     (t) => t && t.koordinat?.length > 0 && (!filterFn || filterFn(t))
   );
   const exactNum = candidates.find((t) => String(t.nomor || "").toLowerCase() === q);
-  return exactNum || candidates.find((t) => {
+  if (exactNum) return exactNum;
+
+  const activeMatch = candidates.find((t) => {
     const hay = `#${t.nomor || ""} ${t.nomor || ""} ${cleanTerritoryName(t)} ${t.pemegang || ""}`.toLowerCase();
     return hay.includes(q);
-  }) || null;
+  });
+  if (activeMatch) return activeMatch;
+
+  return candidates.find((t) =>
+    getTerritoryHistoryHolders(t).some((name) => name.toLowerCase().includes(q))
+  ) || null;
+}
+
+export function filterTerritories(allTerritories = {}, filterState = {}, isMyTerritoryFn = null) {
+  const {
+    kdl = "ALL",
+    print = "",
+    status = "",
+    kategori = "",
+    tipe = "",
+    extra = "",
+    sort = "num_asc",
+    search = ""
+  } = filterState || {};
+
+  const list = Object.values(allTerritories || {}).filter((t) => !isMyTerritoryFn || isMyTerritoryFn(t));
+  const q = String(search || "").trim();
+
+  const filtered = list.filter((t) => {
+    if (kdl === "UNASSIGNED" && t.kdl) return false;
+    if (kdl.startsWith("KDL ") && t.kdl !== kdl) return false;
+
+    const isPrinted = Boolean(t.sudah_dicetak);
+    if (print === "printed" && !isPrinted) return false;
+    if (print === "unprinted" && isPrinted) return false;
+
+    const kat = t.kategori || "Umum";
+    if (kategori && kat !== kategori) return false;
+
+    if (tipe === "UMUM" && kat !== "Umum") return false;
+    if (tipe === "DK" && !t.daerah_kelompok) return false;
+    if (tipe === "PW" && !t.kunjungan_pw) return false;
+    if (tipe === "REGULER" && (t.daerah_kelompok || t.kunjungan_pw)) return false;
+
+    const isWorking = Boolean(t.pemegang && t.pemegang.trim() !== "");
+    const hasHistory = Boolean(t.riwayat && Object.keys(t.riwayat).length > 0);
+    if (status === "work" && !isWorking) return false;
+    if (status === "WARN" && !isAuditWarning(t)) return false;
+    if (status === "DUE" && !isAuditDue(t)) return false;
+    if (status === "ATTENTION" && !isAuditAttention(t)) return false;
+    if (status === "done" && (isWorking || !hasHistory)) return false;
+    if (status === "avail" && (isWorking || hasHistory)) return false;
+
+    if (extra === "HAS_MYMAPS" && !safeHttpUrl(t.mymaps_url)) return false;
+    if (extra === "NO_MYMAPS" && safeHttpUrl(t.mymaps_url)) return false;
+    if (extra === "HAS_INFO_TETAP" && !String(t.catatan_tetap || "").trim()) return false;
+    if (extra === "HAS_CATATAN" && !String(t.catatan || "").trim()) return false;
+    if (extra === "ANOMALY" && !isIncompleteTerritoryData(t)) return false;
+
+    if (q) {
+      const m = matchesTerritorySearch(t, q);
+      if (!m.matched) return false;
+    }
+
+    return true;
+  });
+
+  filtered.sort((a, b) => {
+    if (sort === "num_desc") return sortByTerritoryNumber(b, a);
+    if (sort === "name_asc") {
+      const cmp = cleanTerritoryName(a).localeCompare(cleanTerritoryName(b), "id", { sensitivity: "base" });
+      return cmp !== 0 ? cmp : sortByTerritoryNumber(a, b);
+    }
+    if (sort === "due_asc") {
+      const da = a.pemegang && a.jatuh_tempo_audit ? a.jatuh_tempo_audit : "9999-12-31";
+      const dbStr = b.pemegang && b.jatuh_tempo_audit ? b.jatuh_tempo_audit : "9999-12-31";
+      if (da !== dbStr) return da.localeCompare(dbStr);
+    }
+    return sortByTerritoryNumber(a, b);
+  });
+
+  return filtered;
+}
+
+export function buildActiveFilterLabels(filterState = {}) {
+  const {
+    kdl = "ALL",
+    print = "",
+    status = "",
+    kategori = "",
+    tipe = "",
+    extra = "",
+    sort = "num_asc"
+  } = filterState || {};
+
+  const labels = [];
+  if (kdl === "UNASSIGNED") labels.push("Belum Masuk KDL");
+  else if (kdl !== "ALL") labels.push(formatShortKdl(kdl));
+
+  if (print === "printed") labels.push("Sudah Dicetak");
+  else if (print === "unprinted") labels.push("Belum Dicetak");
+
+  if (status === "work") labels.push("Aktif");
+  else if (status === "WARN") labels.push("Segera Audit");
+  else if (status === "DUE") labels.push("Perlu Audit");
+  else if (status === "ATTENTION") labels.push("Butuh Perhatian");
+  else if (status === "done") labels.push("Selesai");
+  else if (status === "avail") labels.push("Kosong");
+
+  if (kategori) labels.push(kategori);
+
+  if (tipe === "UMUM") labels.push("Umum");
+  else if (tipe === "DK") labels.push("Kelompok");
+  else if (tipe === "PW") labels.push("KPW");
+  else if (tipe === "REGULER") labels.push("Reguler");
+
+  if (extra === "HAS_MYMAPS") labels.push("Ada My Maps");
+  else if (extra === "NO_MYMAPS") labels.push("Belum Ada My Maps");
+  else if (extra === "HAS_INFO_TETAP") labels.push("Ada Info Tetap");
+  else if (extra === "HAS_CATATAN") labels.push("Ada Catatan");
+  else if (extra === "ANOMALY") labels.push("Data Kurang");
+
+  if (sort === "num_desc") labels.push("Urut #905→1");
+  else if (sort === "name_asc") labels.push("Urut A–Z");
+  else if (sort === "due_asc") labels.push("Urut Jatuh Tempo");
+
+  return labels;
+}
+
+export function getFullMapPolygonStyle(t, { isSelected = false, colorMode = "status", isDark = false } = {}) {
+  const isPrinted = Boolean(t?.sudah_dicetak);
+
+  if (colorMode === "print") {
+    if (isPrinted) {
+      let palette = { color: isDark ? "#a78bfa" : "#5b21b6", fillColor: "#8b5cf6" };
+      if (t?.kdl === "KDL Pemalang") {
+        palette = { color: isDark ? "#34d399" : "#047857", fillColor: "#10b981" };
+      } else if (t?.kdl === "KDL Tegal Timur") {
+        palette = { color: isDark ? "#22d3ee" : "#0e7490", fillColor: "#06b6d4" };
+      } else if (t?.kdl === "KDL Tegal Barat") {
+        palette = { color: isDark ? "#60a5fa" : "#1d4ed8", fillColor: "#3b82f6" };
+      }
+      return {
+        color: isSelected ? (isDark ? "#f8fafc" : "#0f172a") : palette.color,
+        fillColor: palette.fillColor,
+        weight: isSelected ? 4 : 2,
+        fillOpacity: isSelected ? 0.56 : 0.38,
+        dashArray: null
+      };
+    }
+
+    return {
+      color: isSelected ? (isDark ? "#f8fafc" : "#0f172a") : (isDark ? "#fb923c" : "#ea580c"),
+      fillColor: "#f97316",
+      weight: isSelected ? 3.8 : 1.7,
+      fillOpacity: isSelected ? 0.44 : 0.22,
+      dashArray: isSelected ? null : "5, 4"
+    };
+  }
+
+  const due = isAuditDue(t);
+  const warn = isAuditWarning(t);
+  const isWorking = Boolean(t?.pemegang && t.pemegang.trim() !== "");
+  const hasHistory = Boolean(t?.riwayat && Object.keys(t.riwayat).length > 0);
+  const isEmpty = !due && !warn && !isWorking && !hasHistory;
+
+  let color = "#94a3b8";
+  if (due) color = "#ef4444";
+  else if (warn) color = "#f59e0b";
+  else if (isWorking) color = "#2563eb";
+  else if (hasHistory) color = "#10b981";
+
+  return {
+    color: isSelected ? (isDark ? "#f8fafc" : "#0f172a") : (isEmpty ? "#78716c" : color),
+    fillColor: isEmpty ? "#d6d3d1" : color,
+    weight: isSelected ? 4 : (isEmpty ? 1.3 : 2),
+    fillOpacity: isSelected ? 0.44 : (isEmpty ? (isPrinted ? 0.2 : 0.14) : (isPrinted ? 0.3 : 0.23)),
+    dashArray: (!isPrinted && !isSelected) ? "5, 4" : null
+  };
 }
 
 export function validateTerritoryHolderAndDate(pemegang, tglMulaiIso) {

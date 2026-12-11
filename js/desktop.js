@@ -44,6 +44,10 @@ import {
   buildActivityEntry,
   computeHomeStats,
   findMapSearchMatch,
+  matchesTerritorySearch,
+  filterTerritories,
+  buildActiveFilterLabels,
+  getFullMapPolygonStyle,
   validateTerritoryHolderAndDate,
   isIncompleteTerritoryData,
   describeTerritoryAnomaly,
@@ -66,7 +70,11 @@ import {
   maybeNotifyDueToday,
   initFirstTimeTour,
   syncPolygonNumLabels,
-  bindDelegatedLists
+  bindDelegatedLists,
+  setPrintStatusPill,
+  renderListPrintChip,
+  buildTerritoryListSubText,
+  syncFullMapLegend
 } from "./ui.js";
 
 let currentUser = null;
@@ -82,8 +90,13 @@ let allTerritories = {};
 let allMembers = {};
 
 let activeKdlFilter = "ALL";
+let printQuickFilter = "";
 let tagQuickFilter = "";
+let kategoriQuickFilter = "";
 let statusQuickFilter = "";
+let extraQuickFilter = "";
+let sortQuickMode = "num_asc";
+let fullMapColorMode = localStorage.getItem("terita_fm_color_mode") === "print" ? "print" : "status";
 let currentDesktopPage = "pageHome";
 let uiReadyToPersist = false;
 let auditLogUnsub = null;
@@ -129,8 +142,12 @@ function persistDesktopUiState() {
   saveSessionState("terita_desk_ui", {
     page: currentDesktopPage,
     activeKdlFilter,
+    printQuickFilter,
     tagQuickFilter,
+    kategoriQuickFilter,
     statusQuickFilter,
+    extraQuickFilter,
+    sortQuickMode,
     search: document.getElementById("searchInput")?.value || ""
   });
 }
@@ -290,8 +307,12 @@ onAuthStateChanged(auth, async (user) => {
   const savedUi = loadSessionState("terita_desk_ui", null);
   if (savedUi) {
     if (hasTipe1Access && savedUi.activeKdlFilter) activeKdlFilter = savedUi.activeKdlFilter;
+    if (typeof savedUi.printQuickFilter === "string") printQuickFilter = savedUi.printQuickFilter;
     if (typeof savedUi.tagQuickFilter === "string") tagQuickFilter = savedUi.tagQuickFilter;
+    if (typeof savedUi.kategoriQuickFilter === "string") kategoriQuickFilter = savedUi.kategoriQuickFilter;
     if (typeof savedUi.statusQuickFilter === "string") statusQuickFilter = savedUi.statusQuickFilter;
+    if (typeof savedUi.extraQuickFilter === "string") extraQuickFilter = savedUi.extraQuickFilter;
+    if (typeof savedUi.sortQuickMode === "string") sortQuickMode = savedUi.sortQuickMode;
     const searchEl = document.getElementById("searchInput");
     if (searchEl && typeof savedUi.search === "string") searchEl.value = savedUi.search;
   }
@@ -558,11 +579,18 @@ function listenTerritories() {
       renderFullMap(false);
       if (fmSelectedId && allTerritories[fmSelectedId] && document.getElementById("fmFloatingCard").style.display === "block") {
         renderFmHistoryList(allTerritories[fmSelectedId]);
+        setPrintStatusPill(document.getElementById("fmPrintStatusPill"), Boolean(allTerritories[fmSelectedId].sudah_dicetak), {
+          compact: true,
+          clickable: hasBulkAccess
+        });
       }
     }
 
     if (selectedId && allTerritories[selectedId] && document.getElementById("detailCard").style.display === "block") {
       renderHistoryList(allTerritories[selectedId]);
+      setPrintStatusPill(document.getElementById("mPrintStatusPill"), Boolean(allTerritories[selectedId].sudah_dicetak), {
+        clickable: hasBulkAccess
+      });
     }
   });
 }
@@ -679,30 +707,38 @@ function renderHomeOverview() {
   document.getElementById("kdlBreakdown").innerHTML = html;
 }
 
+function getFilterState(includeSearch = true) {
+  return {
+    kdl: activeKdlFilter,
+    print: printQuickFilter,
+    status: statusQuickFilter,
+    kategori: kategoriQuickFilter,
+    tipe: tagQuickFilter,
+    extra: extraQuickFilter,
+    sort: sortQuickMode,
+    search: includeSearch ? (document.getElementById("searchInput")?.value || "") : ""
+  };
+}
+
 function updateFilterUI() {
   document.querySelectorAll("#filterKdlGroup .fchip").forEach(b => b.classList.toggle("active", b.dataset.kdl === activeKdlFilter));
-  document.querySelectorAll("#filterTipeGroup .fchip").forEach(b => b.classList.toggle("active", b.dataset.tipe === tagQuickFilter));
+  document.querySelectorAll("#filterPrintGroup .fchip").forEach(b => b.classList.toggle("active", b.dataset.print === printQuickFilter));
   document.querySelectorAll("#filterStatusGroup .fchip").forEach(b => b.classList.toggle("active", b.dataset.status === statusQuickFilter));
+  document.querySelectorAll("#filterKategoriGroup .fchip").forEach(b => b.classList.toggle("active", b.dataset.kategori === kategoriQuickFilter));
+  document.querySelectorAll("#filterTipeGroup .fchip").forEach(b => b.classList.toggle("active", b.dataset.tipe === tagQuickFilter));
+  document.querySelectorAll("#filterExtraGroup .fchip").forEach(b => b.classList.toggle("active", b.dataset.extra === extraQuickFilter));
+  document.querySelectorAll("#filterSortGroup .fchip").forEach(b => b.classList.toggle("active", b.dataset.sort === sortQuickMode));
 
-  const activeTags = [];
-  if (activeKdlFilter === "UNASSIGNED") activeTags.push("Belum Masuk KDL");
-  else if (activeKdlFilter !== "ALL") activeTags.push(formatShortKdl(activeKdlFilter));
-
-  if (tagQuickFilter === "UMUM") activeTags.push("Umum");
-  else if (tagQuickFilter === "DK") activeTags.push("Kelompok");
-  else if (tagQuickFilter === "PW") activeTags.push("KPW");
-
-  if (statusQuickFilter === "work") activeTags.push("Aktif");
-  else if (statusQuickFilter === "WARN") activeTags.push("Segera Audit");
-  else if (statusQuickFilter === "DUE") activeTags.push("Perlu Audit");
-  else if (statusQuickFilter === "ATTENTION") activeTags.push("Mendekati / Perlu Audit");
-  else if (statusQuickFilter === "done") activeTags.push("Selesai");
-  else if (statusQuickFilter === "avail") activeTags.push("Kosong");
-
+  const activeTags = buildActiveFilterLabels(getFilterState(false));
   const triggerBtn = document.getElementById("openFilterModalBtn");
   const countBadge = document.getElementById("filterCountBadge");
   const stripEl = document.getElementById("activeFilterStrip");
   const tagsEl = document.getElementById("activeFilterTags");
+  const applyBtn = document.getElementById("applyFilterBtn");
+
+  if (applyBtn) {
+    applyBtn.textContent = `Terapkan (${getVisibleTerritories().length} Peta)`;
+  }
 
   if (activeTags.length > 0) {
     triggerBtn.classList.add("has-active");
@@ -718,40 +754,30 @@ function updateFilterUI() {
 }
 
 function getVisibleTerritories() {
-  const list = Object.values(allTerritories).filter(t => isMyTerritory(t));
-  const search = (document.getElementById("searchInput")?.value || "").toLowerCase();
-
-  return list
-    .filter(t => {
-      if (activeKdlFilter === "UNASSIGNED" && t.kdl) return false;
-      if (activeKdlFilter.startsWith("KDL ") && t.kdl !== activeKdlFilter) return false;
-
-      if (tagQuickFilter === "UMUM" && (t.kategori || "Umum") !== "Umum") return false;
-      if (tagQuickFilter === "DK" && !t.daerah_kelompok) return false;
-      if (tagQuickFilter === "PW" && !t.kunjungan_pw) return false;
-
-      const isWorking = Boolean(t.pemegang && t.pemegang.trim() !== "");
-      const hasHistory = Boolean(t.riwayat && Object.keys(t.riwayat).length > 0);
-      if (statusQuickFilter === "work" && !isWorking) return false;
-      if (statusQuickFilter === "WARN" && !isAuditWarning(t)) return false;
-      if (statusQuickFilter === "DUE" && !isAuditDue(t)) return false;
-      if (statusQuickFilter === "ATTENTION" && !isAuditAttention(t)) return false;
-      if (statusQuickFilter === "done" && (isWorking || !hasHistory)) return false;
-      if (statusQuickFilter === "avail" && (isWorking || hasHistory)) return false;
-
-      if (search) {
-        const hay = `${t.nomor} ${t.nama} ${t.pemegang} ${t.kdl || ""} ${t.kategori || ""}`.toLowerCase();
-        if (!hay.includes(search)) return false;
-      }
-      return true;
-    })
-    .sort(sortByTerritoryNumber);
+  return filterTerritories(allTerritories, getFilterState(true), isMyTerritory);
 }
 
 function renderList() {
   persistDesktopUiState();
   updateFilterUI();
+  const search = (document.getElementById("searchInput")?.value || "").trim();
+  const mineTotal = Object.values(allTerritories).filter(t => isMyTerritory(t)).length;
   const filtered = getVisibleTerritories();
+
+  const summaryBar = document.getElementById("listSummaryBar");
+  const summaryText = document.getElementById("listSummaryText");
+  if (summaryBar && summaryText) {
+    if (mineTotal > 0) {
+      const printedInFiltered = filtered.filter(t => Boolean(t.sudah_dicetak)).length;
+      summaryText.textContent = filtered.length === mineTotal
+        ? `${mineTotal} peta • ${printedInFiltered} sudah dicetak`
+        : `Menampilkan ${filtered.length} dari ${mineTotal} peta • ${printedInFiltered} dicetak`;
+      summaryBar.style.display = "flex";
+    } else {
+      summaryBar.style.display = "none";
+    }
+  }
+
   const container = document.getElementById("territoryList");
   if (!container) return;
 
@@ -773,15 +799,7 @@ function renderList() {
     else if (isWorking) badge = `<span class="badge b-work">Aktif</span>`;
     else if (hasHistory) badge = `<span class="badge b-done">Selesai</span>`;
 
-    const kdlLabel = formatShortKdl(t.kdl);
-    const katLabel = t.kategori || "Umum";
-    let subText = `${kdlLabel} • ${katLabel}`;
-    if (isWorking) subText = `${t.pemegang} • ${kdlLabel}`;
-    else if (hasHistory) {
-      const entries = Object.values(t.riwayat);
-      subText = `Terakhir: ${entries[entries.length - 1].pemegang} • ${kdlLabel}`;
-    }
-
+    const subText = buildTerritoryListSubText(t, search);
     const stateClass = due ? "is-due" : (warn ? "is-warn" : "");
 
     return `
@@ -904,6 +922,9 @@ window.openDetail = function (id) {
   document.getElementById("detailCard").style.display = "block";
 
   document.getElementById("mKdlBadge").textContent = t.kdl || "Belum Masuk KDL";
+  setPrintStatusPill(document.getElementById("mPrintStatusPill"), Boolean(t.sudah_dicetak), {
+    clickable: hasBulkAccess
+  });
   const numPrefix = t.nomor ? `#${t.nomor} — ` : "";
   document.getElementById("mNama").textContent = `${numPrefix}${cleanTerritoryName(t)}`;
 
@@ -933,6 +954,10 @@ window.openDetail = function (id) {
   document.getElementById("fMyMapsUrl").value = t.mymaps_url || "";
   document.getElementById("fKunjunganPw").checked = Boolean(t.kunjungan_pw);
   document.getElementById("fDaerahKelompok").checked = Boolean(t.daerah_kelompok);
+  const fPrintChk = document.getElementById("fSudahDicetak");
+  const fPrintWrap = document.getElementById("fSudahDicetakWrap");
+  if (fPrintChk) fPrintChk.checked = Boolean(t.sudah_dicetak);
+  if (fPrintWrap) fPrintWrap.style.display = hasBulkAccess ? "flex" : "none";
 
   document.getElementById("attrBody").style.display = "none";
   document.getElementById("attrChevron").style.transform = "rotate(0deg)";
@@ -995,6 +1020,15 @@ document.getElementById("viewOnFullMapBtn")?.addEventListener("click", () => {
   if (targetId && allTerritories[targetId]?.koordinat?.length > 0) {
     setTimeout(() => {
       if (fullMap) {
+        if (!fullMapPolygons[targetId]) {
+          const kdlEl = document.getElementById("fullMapKdlSelect");
+          const statusEl = document.getElementById("fullMapStatusSelect");
+          const printEl = document.getElementById("fullMapPrintSelect");
+          if (kdlEl && !kdlEl.disabled) kdlEl.value = "ALL";
+          if (statusEl) statusEl.value = "ALL";
+          if (printEl) printEl.value = "ALL";
+          renderFullMap(false);
+        }
         const bounds = L.polygon(allTerritories[targetId].koordinat).getBounds();
         fullMap.fitBounds(bounds, { padding: [60, 60], maxZoom: 17 });
         fullMapInitialFitted = true;
@@ -1085,8 +1119,40 @@ function buildPanelPayload(prefix, t) {
     payload.audit_warned_at = "";
   }
   if (hasTipe1Access) payload.kdl = document.getElementById(`${prefix}KdlPeta`).value;
+  if (hasBulkAccess) {
+    payload.sudah_dicetak = Boolean(document.getElementById(`${prefix}SudahDicetak`)?.checked);
+  }
   return payload;
 }
+
+function bindPrintPillJump(pillId, bodyId, chevId, wrapId, chkId) {
+  document.getElementById(chkId)?.addEventListener("change", (e) => {
+    setPrintStatusPill(document.getElementById(pillId), e.target.checked, {
+      compact: pillId === "fmPrintStatusPill",
+      clickable: hasBulkAccess
+    });
+  });
+
+  document.getElementById(pillId)?.addEventListener("click", () => {
+    if (!hasBulkAccess) return;
+    const body = document.getElementById(bodyId);
+    const chev = document.getElementById(chevId);
+    const wrap = document.getElementById(wrapId);
+    if (body && body.style.display !== "block") {
+      body.style.display = "block";
+      if (chev) chev.style.transform = "rotate(180deg)";
+    }
+    if (wrap) {
+      wrap.scrollIntoView({ behavior: "smooth", block: "center" });
+      wrap.classList.remove("attr-check-highlight");
+      void wrap.offsetWidth;
+      wrap.classList.add("attr-check-highlight");
+    }
+  });
+}
+
+bindPrintPillJump("mPrintStatusPill", "attrBody", "attrChevron", "fSudahDicetakWrap", "fSudahDicetak");
+bindPrintPillJump("fmPrintStatusPill", "fmAttrBody", "fmAttrChevron", "fmSudahDicetakWrap", "fmSudahDicetak");
 
 document.getElementById("saveBtn")?.addEventListener("click", async (e) => {
   if (!selectedId || !canEditThisTerritory(allTerritories[selectedId])) return;
@@ -1264,22 +1330,21 @@ function showFmToast(msg) {
 }
 
 function getPolygonStyle(t, isSelected) {
-  const due = isAuditDue(t);
-  const warn = isAuditWarning(t);
-  const isWorking = Boolean(t.pemegang && t.pemegang.trim() !== "");
-  const hasHistory = Boolean(t.riwayat && Object.keys(t.riwayat).length > 0);
-  let color = "#94a3b8";
-  if (due) color = "#ef4444";
-  else if (warn) color = "#f59e0b";
-  else if (isWorking) color = "#2563eb";
-  else if (hasHistory) color = "#10b981";
-  const isEmpty = !due && !warn && !isWorking && !hasHistory;
-  return {
-    color: isEmpty ? "#78716c" : color,
-    fillColor: isEmpty ? "#d6d3d1" : color,
-    weight: isSelected ? 4 : (isEmpty ? 1.2 : 2),
-    fillOpacity: isSelected ? 0.42 : (isEmpty ? 0.18 : 0.28)
-  };
+  return getFullMapPolygonStyle(t, {
+    isSelected,
+    colorMode: fullMapColorMode,
+    isDark: document.documentElement.getAttribute("data-theme") === "dark"
+  });
+}
+
+function syncFullMapModeUI() {
+  document.querySelectorAll("#fullMapColorModeGroup .fm-mode-btn").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.fmMode === fullMapColorMode);
+  });
+  syncFullMapLegend(document.getElementById("fullMapLegend"), fullMapColorMode, {
+    hasTipe1Access,
+    userKdl: currentProfile.kdl
+  });
 }
 
 function highlightFullMapSelection() {
@@ -1398,6 +1463,10 @@ window.openFmFloatingEditor = function (id, preserveToast = false) {
   }
 
   document.getElementById("fmKdlBadge").textContent = t.kdl || "Belum Masuk KDL";
+  setPrintStatusPill(document.getElementById("fmPrintStatusPill"), Boolean(t.sudah_dicetak), {
+    compact: true,
+    clickable: hasBulkAccess
+  });
   const numPrefix = t.nomor ? `#${t.nomor} — ` : "";
   document.getElementById("fmNama").textContent = `${numPrefix}${cleanTerritoryName(t)}`;
 
@@ -1427,6 +1496,10 @@ window.openFmFloatingEditor = function (id, preserveToast = false) {
   document.getElementById("fmMyMapsUrl").value = t.mymaps_url || "";
   document.getElementById("fmKunjunganPw").checked = Boolean(t.kunjungan_pw);
   document.getElementById("fmDaerahKelompok").checked = Boolean(t.daerah_kelompok);
+  const fmPrintChk = document.getElementById("fmSudahDicetak");
+  const fmPrintWrap = document.getElementById("fmSudahDicetakWrap");
+  if (fmPrintChk) fmPrintChk.checked = Boolean(t.sudah_dicetak);
+  if (fmPrintWrap) fmPrintWrap.style.display = hasBulkAccess ? "flex" : "none";
 
   document.getElementById("fmAttrBody").style.display = "none";
   document.getElementById("fmAttrChevron").style.transform = "rotate(0deg)";
@@ -1651,11 +1724,28 @@ function renderFullMap(shouldRefit = false) {
 
   const kdlFilter = document.getElementById("fullMapKdlSelect").value;
   const statusFilter = document.getElementById("fullMapStatusSelect").value;
+  const printFilter = document.getElementById("fullMapPrintSelect")?.value || "ALL";
   const boundsList = [];
+
+  syncFullMapModeUI();
+
+  const scopeList = Object.values(allTerritories).filter(t => {
+    if (!isMyTerritory(t)) return false;
+    if (kdlFilter !== "ALL" && t.kdl !== kdlFilter) return false;
+    return true;
+  });
+  const printedInScope = scopeList.filter(t => Boolean(t.sudah_dicetak)).length;
+  const statsEl = document.getElementById("fullMapPrintStats");
+  if (statsEl) {
+    const pct = scopeList.length ? Math.round((printedInScope / scopeList.length) * 100) : 0;
+    statsEl.textContent = `Dicetak: ${printedInScope} / ${scopeList.length} (${pct}%)`;
+  }
 
   Object.values(allTerritories).forEach(t => {
     if (!isMyTerritory(t) || !t.koordinat || t.koordinat.length === 0) return;
     if (kdlFilter !== "ALL" && t.kdl !== kdlFilter) return;
+    if (printFilter === "printed" && !t.sudah_dicetak) return;
+    if (printFilter === "unprinted" && t.sudah_dicetak) return;
 
     const due = isAuditDue(t);
     const warn = isAuditWarning(t);
@@ -1674,10 +1764,11 @@ function renderFullMap(shouldRefit = false) {
     else if (isWorking) statusLabel = `Aktif (${t.pemegang})`;
     else if (hasHistory) statusLabel = "Selesai";
 
+    const printLabel = t.sudah_dicetak ? "Sudah Dicetak" : "Belum Dicetak";
     const isSelected = t.id === fmSelectedId;
     const poly = L.polygon(t.koordinat, getPolygonStyle(t, isSelected));
 
-    poly.bindTooltip(`<strong>#${escapeHtml(t.nomor)} ${escapeHtml(cleanTerritoryName(t))}</strong><br>${escapeHtml(statusLabel)}`, { sticky: true });
+    poly.bindTooltip(`<strong>#${escapeHtml(t.nomor)} ${escapeHtml(cleanTerritoryName(t))}</strong><br>${escapeHtml(statusLabel)} • ${printLabel}`, { sticky: true });
     poly.on("click", (e) => {
       L.DomEvent.stopPropagation(e);
       openFmFloatingEditor(t.id);
@@ -1710,8 +1801,10 @@ function searchAndFlyFullMap(showNotFound = false) {
   if (!fullMapPolygons[match.id]) {
     const kdlEl = document.getElementById("fullMapKdlSelect");
     const statusEl = document.getElementById("fullMapStatusSelect");
+    const printEl = document.getElementById("fullMapPrintSelect");
     if (kdlEl && !kdlEl.disabled) kdlEl.value = "ALL";
     if (statusEl) statusEl.value = "ALL";
+    if (printEl) printEl.value = "ALL";
     renderFullMap(false);
   }
 
@@ -1734,19 +1827,28 @@ fullMapSearchInput?.addEventListener("keydown", (e) => {
 
 document.getElementById("fullMapKdlSelect")?.addEventListener("change", () => renderFullMap(true));
 document.getElementById("fullMapStatusSelect")?.addEventListener("change", () => renderFullMap(true));
+document.getElementById("fullMapPrintSelect")?.addEventListener("change", () => renderFullMap(true));
+document.querySelectorAll("#fullMapColorModeGroup .fm-mode-btn").forEach(btn => {
+  btn.addEventListener("click", () => {
+    fullMapColorMode = btn.dataset.fmMode === "print" ? "print" : "status";
+    localStorage.setItem("terita_fm_color_mode", fullMapColorMode);
+    syncFullMapModeUI();
+    highlightFullMapSelection();
+  });
+});
 
 // === BULK EDITOR ===
 function getBulkFilteredTerritories() {
   const kdlFilter = document.getElementById("bulkFilterKdl")?.value || "ALL";
-  const search = (document.getElementById("bulkSearchInput")?.value || "").toLowerCase().trim();
+  const printFilter = document.getElementById("bulkFilterPrint")?.value || "ALL";
+  const search = (document.getElementById("bulkSearchInput")?.value || "").trim();
   return Object.values(allTerritories)
     .filter(t => {
       if (kdlFilter === "UNASSIGNED" && t.kdl) return false;
       if (kdlFilter.startsWith("KDL ") && t.kdl !== kdlFilter) return false;
-      if (search) {
-        const hay = `${t.nomor} ${t.nama} ${t.kdl || ""} ${t.kategori || ""}`.toLowerCase();
-        if (!hay.includes(search)) return false;
-      }
+      if (printFilter === "printed" && !t.sudah_dicetak) return false;
+      if (printFilter === "unprinted" && t.sudah_dicetak) return false;
+      if (search && !matchesTerritorySearch(t, search).matched) return false;
       return true;
     })
     .sort(sortByTerritoryNumber);
@@ -1785,6 +1887,7 @@ function renderBulkList() {
             <div class="item-sub">${escapeHtml(formatShortKdl(t.kdl))} • ${escapeHtml(t.kategori || "Umum")}${t.pemegang ? ` • ${escapeHtml(t.pemegang)}` : ""}</div>
           </div>
         </div>
+        ${renderListPrintChip(t.sudah_dicetak)}
       </div>
     `;
   }).join("");
@@ -1833,6 +1936,7 @@ document.getElementById("bulkClearAllBtn")?.addEventListener("click", () => {
   renderBulkList();
 });
 document.getElementById("bulkFilterKdl")?.addEventListener("change", renderBulkList);
+document.getElementById("bulkFilterPrint")?.addEventListener("change", renderBulkList);
 document.getElementById("bulkSearchInput")?.addEventListener("input", debounce(renderBulkList, 150));
 
 document.getElementById("applyBulkBtn")?.addEventListener("click", async (e) => {
@@ -1869,6 +1973,7 @@ document.getElementById("applyBulkBtn")?.addEventListener("click", async (e) => 
     const updates = {};
     selectedBulkIds.forEach(id => {
       if (actionType === "kdl") updates[`territories/${id}/kdl`] = actionVal;
+      else if (actionType === "print") updates[`territories/${id}/sudah_dicetak`] = (actionVal === "true");
       else if (actionType === "pw") updates[`territories/${id}/kunjungan_pw`] = (actionVal === "true");
       else if (actionType === "dk") updates[`territories/${id}/daerah_kelompok`] = (actionVal === "true");
       else if (actionType === "cat") updates[`territories/${id}/kategori`] = actionVal;
@@ -1883,7 +1988,10 @@ document.getElementById("applyBulkBtn")?.addEventListener("click", async (e) => 
       }
     });
     await update(ref(db), updates);
-    recordActivity("Edit Massal", { id: "bulk", nomor: "-", nama: `${count} Peta` }, `${actionType}: ${actionVal || "-"}`);
+    const activityDetail = actionType === "print"
+      ? (actionVal === "true" ? "Status Cetak: Sudah Dicetak" : "Status Cetak: Belum Dicetak")
+      : `${actionType}: ${actionVal || "-"}`;
+    recordActivity("Edit Massal", { id: "bulk", nomor: "-", nama: `${count} Peta` }, activityDetail);
     selectedBulkIds.clear();
     renderBulkList();
 
@@ -1927,11 +2035,18 @@ window.switchPage = function (pageId) {
 
 window.openFilteredList = function (filterVal, statusFilter = "", tipeFilter = "") {
   activeKdlFilter = "ALL";
-  tagQuickFilter = tipeFilter;
+  printQuickFilter = "";
+  kategoriQuickFilter = "";
+  tagQuickFilter = "";
+  extraQuickFilter = "";
   statusQuickFilter = statusFilter;
 
+  if (tipeFilter === "UMUM") kategoriQuickFilter = "Umum";
+  else if (tipeFilter) tagQuickFilter = tipeFilter;
+
   if (filterVal === "DUE" || filterVal === "WARN" || filterVal === "ATTENTION") statusQuickFilter = filterVal;
-  else if (["PW", "DK", "UMUM"].includes(filterVal)) tagQuickFilter = filterVal;
+  else if (filterVal === "UMUM") kategoriQuickFilter = "Umum";
+  else if (filterVal === "PW" || filterVal === "DK") tagQuickFilter = filterVal;
   else if (filterVal === "UNASSIGNED" || filterVal.startsWith("KDL ")) activeKdlFilter = filterVal;
 
   switchPage("pageTerritories");
@@ -1965,16 +2080,24 @@ document.getElementById("closeFilterModalBtn")?.addEventListener("click", () => 
   document.getElementById("filterModal").style.display = "none";
 });
 document.querySelectorAll("#filterKdlGroup .fchip").forEach(b => b.addEventListener("click", () => { activeKdlFilter = b.dataset.kdl; updateFilterUI(); }));
-document.querySelectorAll("#filterTipeGroup .fchip").forEach(b => b.addEventListener("click", () => { tagQuickFilter = b.dataset.tipe; updateFilterUI(); }));
+document.querySelectorAll("#filterPrintGroup .fchip").forEach(b => b.addEventListener("click", () => { printQuickFilter = b.dataset.print; updateFilterUI(); }));
 document.querySelectorAll("#filterStatusGroup .fchip").forEach(b => b.addEventListener("click", () => { statusQuickFilter = b.dataset.status; updateFilterUI(); }));
+document.querySelectorAll("#filterKategoriGroup .fchip").forEach(b => b.addEventListener("click", () => { kategoriQuickFilter = b.dataset.kategori; updateFilterUI(); }));
+document.querySelectorAll("#filterTipeGroup .fchip").forEach(b => b.addEventListener("click", () => { tagQuickFilter = b.dataset.tipe; updateFilterUI(); }));
+document.querySelectorAll("#filterExtraGroup .fchip").forEach(b => b.addEventListener("click", () => { extraQuickFilter = b.dataset.extra; updateFilterUI(); }));
+document.querySelectorAll("#filterSortGroup .fchip").forEach(b => b.addEventListener("click", () => { sortQuickMode = b.dataset.sort || "num_asc"; updateFilterUI(); }));
 document.getElementById("applyFilterBtn")?.addEventListener("click", () => {
   document.getElementById("filterModal").style.display = "none";
   renderList();
 });
 function resetAllFilters() {
   activeKdlFilter = "ALL";
+  printQuickFilter = "";
   tagQuickFilter = "";
+  kategoriQuickFilter = "";
   statusQuickFilter = "";
+  extraQuickFilter = "";
+  sortQuickMode = "num_asc";
   renderList();
 }
 document.getElementById("resetFilterModalBtn")?.addEventListener("click", () => { resetAllFilters(); document.getElementById("filterModal").style.display = "none"; });
@@ -2094,6 +2217,9 @@ themeToggle?.addEventListener("click", () => {
   document.documentElement.setAttribute("data-theme", next);
   localStorage.setItem("theme", next);
   themeIcon.innerHTML = next === "dark" ? sunSvg : moonSvg;
+  if (document.getElementById("pageFullMap")?.style.display === "block") {
+    highlightFullMapSelection();
+  }
 });
 
 // === S-13 LOGS & EXPORT ===

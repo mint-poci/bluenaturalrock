@@ -1,4 +1,4 @@
-import { escapeHtml } from "./core.js";
+import { escapeHtml, formatShortKdl, matchesTerritorySearch } from "./core.js";
 
 function ensureToastStack() {
   let stack = document.getElementById("teritaToastStack");
@@ -616,4 +616,97 @@ export function bindDelegatedLists({
       onOpenNotifTerritory(item.dataset.tid);
     }
   });
+}
+
+const PRINTER_SVG = `<svg class="ico ico-print" viewBox="0 0 24 24"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>`;
+
+export function setPrintStatusPill(el, isPrinted, { compact = false, clickable = false } = {}) {
+  if (!el) return;
+  const printed = Boolean(isPrinted);
+  if (printed) {
+    el.style.display = "none";
+    return;
+  }
+  el.style.display = "inline-flex";
+  el.classList.remove("is-printed");
+  el.classList.add("is-unprinted");
+  el.classList.toggle("is-interactive", Boolean(clickable));
+  const label = compact ? "Belum Cetak" : "Belum Dicetak";
+  el.innerHTML = `${PRINTER_SVG}<span>${label}</span>`;
+  el.title = clickable
+    ? "Kartu Belum Dicetak — klik untuk tandai di Atribut Peta"
+    : "Kartu daerah belum dicetak";
+}
+
+export function renderListPrintChip(isPrinted) {
+  const printed = Boolean(isPrinted);
+  const cls = printed ? "is-printed" : "is-unprinted";
+  const label = printed ? "Dicetak" : "Belum Cetak";
+  const title = printed ? "Kartu sudah dicetak" : "Kartu belum dicetak";
+  return `<span class="print-chip ${cls}" title="${title}">${PRINTER_SVG}<span>${label}</span></span>`;
+}
+
+export function buildTerritoryListSubText(t, searchQuery = "") {
+  const kdlLabel = formatShortKdl(t.kdl);
+  const katLabel = t.kategori || "Umum";
+  const isWorking = Boolean(t.pemegang && t.pemegang.trim() !== "");
+  const hasHistory = Boolean(t.riwayat && Object.keys(t.riwayat).length > 0);
+
+  let subText = `${kdlLabel} • ${katLabel}`;
+  let displayedName = "";
+  if (isWorking) {
+    displayedName = String(t.pemegang).trim();
+    subText = `${displayedName} • ${kdlLabel}`;
+  } else if (hasHistory) {
+    const entries = Object.values(t.riwayat);
+    const last = entries[entries.length - 1];
+    displayedName = String(last?.pemegang || "").trim();
+    subText = `Terakhir: ${displayedName || "-"} • ${kdlLabel}`;
+  }
+
+  const q = String(searchQuery || "").trim();
+  if (q) {
+    const match = matchesTerritorySearch(t, q);
+    const extraNames = match.matchedHistoryNames.filter(
+      (name) => name.toLowerCase() !== displayedName.toLowerCase()
+    );
+    if (extraNames.length > 0) {
+      const shown = extraNames.slice(0, 2).join(", ");
+      const suffix = extraNames.length > 2 ? ` +${extraNames.length - 2}` : "";
+      subText += ` • Pernah: ${shown}${suffix}`;
+    }
+  }
+  return subText;
+}
+
+export function syncFullMapLegend(legendEl, colorMode = "status", { hasTipe1Access = true, userKdl = "" } = {}) {
+  if (!legendEl) return;
+  if (colorMode === "print") {
+    if (hasTipe1Access) {
+      legendEl.innerHTML = `
+        <span><i style="background: #10b981;"></i> Pemalang (Dicetak)</span>
+        <span><i style="background: #06b6d4;"></i> Tegal Timur (Dicetak)</span>
+        <span><i style="background: #3b82f6;"></i> Tegal Barat (Dicetak)</span>
+        <span><i class="is-dashed" style="background: #f97316;"></i> Belum Dicetak</span>
+      `;
+    } else {
+      let kdlColor = "#10b981";
+      if (userKdl === "KDL Tegal Timur") kdlColor = "#06b6d4";
+      else if (userKdl === "KDL Tegal Barat") kdlColor = "#3b82f6";
+      legendEl.innerHTML = `
+        <span><i style="background: ${kdlColor};"></i> Sudah Dicetak</span>
+        <span><i class="is-dashed" style="background: #f97316;"></i> Belum Dicetak</span>
+      `;
+    }
+    return;
+  }
+
+  legendEl.innerHTML = `
+    <span><i style="background: #94a3b8;"></i> Kosong</span>
+    <span><i style="background: #2563eb;"></i> Aktif</span>
+    <span><i style="background: #f59e0b;"></i> Segera</span>
+    <span><i style="background: #10b981;"></i> Selesai</span>
+    <span><i style="background: #ef4444;"></i> Audit</span>
+    <span class="legend-hint"><i class="is-dashed-outline"></i> Belum dicetak</span>
+  `;
 }

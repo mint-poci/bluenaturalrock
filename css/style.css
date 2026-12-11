@@ -541,6 +541,9 @@ main { max-width: 680px; width: 100%; margin: 0.85rem auto; padding: 0 0.9rem; }
   gap: 0.5rem;
   margin-bottom: 0.6rem;
 }
+.bulk-filter-grid input#bulkSearchInput {
+  grid-column: 1 / -1;
+}
 .bulk-input, .bulk-select {
   width: 100%;
   height: 38px;
@@ -608,7 +611,7 @@ main { max-width: 680px; width: 100%; margin: 0.85rem auto; padding: 0 0.9rem; }
 }
 .bulk-action-bar select {
   height: 34px;
-  max-width: 175px;
+  max-width: 195px;
   padding: 0 0.6rem;
   border-radius: 8px;
   border: 1px solid var(--border);
@@ -869,12 +872,19 @@ main { max-width: 680px; width: 100%; margin: 0.85rem auto; padding: 0 0.9rem; }
   background: var(--card); border: 1px solid var(--glass-border); box-shadow: var(--glass-shadow);
   border-radius: 14px; padding: 0.7rem; margin-bottom: 0.65rem;
 }
-.fullmap-controls { display: flex; flex-wrap: wrap; gap: 0.45rem; }
+.fullmap-controls { display: flex; flex-wrap: wrap; gap: 0.45rem; align-items: center; }
 .fullmap-controls .fullmap-search-box { flex: 1 1 100%; min-width: 0; }
 .fullmap-controls select {
-  flex: 1 1 130px; height: 36px; padding: 0 0.65rem; border-radius: 9px;
+  flex: 1 1 108px; height: 36px; padding: 0 0.58rem; border-radius: 9px;
   border: 1px solid var(--border); background: var(--input-bg); color: var(--text);
-  font-size: 0.78rem; font-weight: 600; min-width: 0;
+  font-size: 0.76rem; font-weight: 600; min-width: 0;
+}
+.fullmap-meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem 0.75rem;
 }
 .map-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 0.55rem 0.75rem; font-size: 0.72rem; font-weight: 600; }
 .map-legend span { display: inline-flex; align-items: center; gap: 0.3rem; }
@@ -882,7 +892,7 @@ main { max-width: 680px; width: 100%; margin: 0.85rem auto; padding: 0 0.9rem; }
 
 .fullmap-stage {
   position: relative; width: 100%;
-  height: clamp(360px, calc(100dvh - 295px), 680px);
+  height: clamp(340px, calc(100dvh - 335px), 660px);
 }
 #fullMapContainer {
   width: 100%; height: 100%; border-radius: 14px;

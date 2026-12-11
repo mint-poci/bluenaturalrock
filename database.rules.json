@@ -26,6 +26,9 @@
         "mymaps_url": {
           ".validate": "newData.isString() && newData.val().length <= 500 && (newData.val() === '' || newData.val().matches(/^https?:\\/\\//))"
         },
+        "sudah_dicetak": {
+          ".validate": "newData.isBoolean() && (newData.val() === data.val() || (!data.exists() && newData.val() === false) || auth.token.email === 'edenpemalang@gmail.com' || root.child('users').child(auth.token.email.replace('.', ',')).child('role_daerah').val().matches(/^(hamba_daerah|asisten_hamba_daerah)$/))"
+        },
         "riwayat": {
           "$rid": {
             ".validate": "auth.token.email === 'edenpemalang@gmail.com' || root.child('users').child(auth.token.email.replace('.', ',')).child('role_daerah').val().matches(/^(hamba_daerah|asisten_hamba_daerah|pengawas_dinas|koordinator_badan_penatua)$/) || (root.child('users').child(auth.token.email.replace('.', ',')).child('kdl').val() === data.parent().parent().child('kdl').val() && root.child('users').child(auth.token.email.replace('.', ',')).child('role_kdl').val().matches(/^(pengawas_kelompok|hamba_kelompok)$/) && !data.exists())"
