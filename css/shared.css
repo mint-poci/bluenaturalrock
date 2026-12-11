@@ -636,3 +636,140 @@ main > section {
   color: var(--muted, #64748b);
   font-weight: 500;
 }
+
+/* === PROGRESS LINES MINI-MAP CONTROLS & LEGEND === */
+.leaflet-container.is-drawing-progress,
+.leaflet-container.is-drawing-progress .leaflet-grab,
+.leaflet-container.is-drawing-progress .leaflet-interactive {
+  cursor: crosshair !important;
+}
+
+.pl-toolbar {
+  display: none;
+  flex-direction: column;
+  gap: 0.42rem;
+  background: var(--input-bg, #ffffff);
+  border: 1px solid var(--glass-border, #e2e8f0);
+  border-radius: 10px;
+  padding: 0.45rem 0.65rem;
+  margin-top: -0.45rem;
+  margin-bottom: 0.7rem;
+}
+
+.pl-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.pl-btn-group {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.pl-btn {
+  height: 30px;
+  padding: 0 0.65rem;
+  border-radius: 8px;
+  border: 1px solid var(--border, #cbd5e1);
+  background: var(--card, #ffffff);
+  color: var(--text, #0f172a);
+  font-family: inherit;
+  font-size: 0.74rem;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.12s ease, border-color 0.12s ease, opacity 0.12s ease;
+}
+
+.pl-btn:hover:not(:disabled) {
+  background: var(--hover, #f8fafc);
+}
+
+.pl-btn.is-primary {
+  background: var(--primary, #2563eb);
+  border-color: var(--primary, #2563eb);
+  color: #ffffff;
+}
+
+.pl-btn.is-primary:hover:not(:disabled) {
+  filter: brightness(0.95);
+  background: var(--primary, #2563eb);
+}
+
+.pl-btn.is-soft-primary {
+  background: rgba(37, 99, 235, 0.1);
+  border-color: rgba(37, 99, 235, 0.25);
+  color: var(--primary, #2563eb);
+}
+
+.pl-btn.is-danger {
+  background: rgba(239, 68, 68, 0.08);
+  border-color: rgba(239, 68, 68, 0.24);
+  color: var(--danger, #ef4444);
+}
+
+.pl-btn:disabled {
+  opacity: 0.46;
+  cursor: not-allowed;
+}
+
+.pl-hint {
+  font-size: 0.73rem;
+  font-weight: 600;
+  color: var(--muted, #64748b);
+}
+
+.pl-count-badge {
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--muted, #64748b);
+  font-variant-numeric: tabular-nums;
+}
+
+.pl-del-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
+.pl-del-chip {
+  padding: 0.22rem 0.55rem;
+  border-radius: 999px;
+  border: 1px solid rgba(239, 68, 68, 0.28);
+  background: rgba(239, 68, 68, 0.08);
+  color: var(--danger, #ef4444);
+  font-family: inherit;
+  font-size: 0.71rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pl-del-chip:hover {
+  background: rgba(239, 68, 68, 0.16);
+}
+
+.pl-legend {
+  display: none;
+  align-items: center;
+  gap: 0.48rem;
+  font-size: 0.73rem;
+  font-weight: 600;
+  color: var(--muted, #64748b);
+  margin: -0.35rem 0 0.72rem 0.1rem;
+  line-height: 1.35;
+}
+
+.pl-legend-swatch {
+  width: 22px;
+  height: 0;
+  border-top: 3px dashed #ef4444;
+  flex-shrink: 0;
+}

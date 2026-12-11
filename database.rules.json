@@ -23,6 +23,21 @@
         "koordinat": {
           ".validate": "auth.token.email === 'edenpemalang@gmail.com' || root.child('users').child(auth.token.email.replace('.', ',')).child('role_daerah').val().matches(/^(hamba_daerah|asisten_hamba_daerah|pengawas_dinas|koordinator_badan_penatua)$/)"
         },
+        "progress_lines": {
+          ".write": "auth != null && (auth.token.email === 'edenpemalang@gmail.com' || root.child('users').child(auth.token.email.replace('.', ',')).child('role_daerah').val().matches(/^(hamba_daerah|asisten_hamba_daerah)$/))",
+          "$lineIdx": {
+            ".validate": "$lineIdx.matches(/^([0-9]|1[0-9])$/)",
+            "$ptIdx": {
+              "0": {
+                ".validate": "newData.isNumber() && newData.val() >= -90 && newData.val() <= 90"
+              },
+              "1": {
+                ".validate": "newData.isNumber() && newData.val() >= -180 && newData.val() <= 180"
+              },
+              ".validate": "$ptIdx.matches(/^([0-9]|[1-9][0-9]|1[0-9][0-9])$/)"
+            }
+          }
+        },
         "mymaps_url": {
           ".validate": "newData.isString() && newData.val().length <= 500 && (newData.val() === '' || newData.val().matches(/^https?:\\/\\//))"
         },

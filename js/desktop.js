@@ -74,7 +74,8 @@ import {
   setPrintStatusPill,
   renderListPrintChip,
   buildTerritoryListSubText,
-  syncFullMapLegend
+  syncFullMapLegend,
+  createProgressLineController
 } from "./ui.js";
 
 let currentUser = null;
@@ -118,6 +119,18 @@ let fullMapInitialFitted = false;
 let fmSelectedId = null;
 let fmEditHistoryMode = false;
 let fmToastTimer = null;
+
+const progressLineCtrl = createProgressLineController({
+  getMap: () => map,
+  getMapContainer: () => document.getElementById("mapContainer"),
+  getTerritory: (tid) => allTerritories[tid],
+  getProfile: () => currentProfile,
+  onSaveLines: async (tid, nextLines) => {
+    if (nextLines === null) await remove(ref(db, `territories/${tid}/progress_lines`));
+    else await set(ref(db, `territories/${tid}/progress_lines`), nextLines);
+  },
+  onRecordActivity: (action, territory, detail) => recordActivity(action, territory, detail)
+});
 
 registerPwa({ installBtnId: "installPwaBtn" });
 initNetworkStatusPill();
@@ -591,6 +604,7 @@ function listenTerritories() {
       setPrintStatusPill(document.getElementById("mPrintStatusPill"), Boolean(allTerritories[selectedId].sudah_dicetak), {
         clickable: hasBulkAccess
       });
+      progressLineCtrl.refreshFromData();
     }
   });
 }
@@ -823,6 +837,7 @@ function renderList() {
 
 // === INSPECTOR / DETAIL PETA KANAN ===
 function closeDetailPanel() {
+  progressLineCtrl.reset();
   selectedId = null;
   document.getElementById("detailCard").style.display = "none";
   document.getElementById("emptyInspector").style.display = "flex";
@@ -914,6 +929,7 @@ document.getElementById("toggleAttrBtn")?.addEventListener("click", () => {
 window.openDetail = function (id) {
   selectedId = id;
   editHistoryMode = false;
+  progressLineCtrl.setTerritory(id);
   const t = allTerritories[id];
   if (!t) return;
 
@@ -992,9 +1008,10 @@ window.openDetail = function (id) {
     map.invalidateSize();
     if (currentPolygon) map.removeLayer(currentPolygon);
     if (t.koordinat && t.koordinat.length > 0) {
-      currentPolygon = L.polygon(t.koordinat, { color: "#2563eb", fillOpacity: 0.25 }).addTo(map);
+      currentPolygon = L.polygon(t.koordinat, { color: "#2563eb", fillOpacity: 0.25, interactive: false }).addTo(map);
       map.fitBounds(currentPolygon.getBounds(), { padding: [24, 24] });
     }
+    progressLineCtrl.bindMap(map);
   }, 80);
 };
 

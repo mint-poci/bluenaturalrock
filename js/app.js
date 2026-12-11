@@ -73,7 +73,8 @@ import {
   setPrintStatusPill,
   renderListPrintChip,
   buildTerritoryListSubText,
-  syncFullMapLegend
+  syncFullMapLegend,
+  createProgressLineController
 } from "./ui.js";
 
 let currentUser = null;
@@ -118,9 +119,28 @@ function isDesktopViewport() {
   return window.innerWidth >= 1024;
 }
 
+const progressLineCtrl = createProgressLineController({
+  getMap: () => map,
+  getMapContainer: () => document.getElementById("mapContainer"),
+  getTerritory: (tid) => allTerritories[tid],
+  getProfile: () => currentProfile,
+  onSaveLines: async (tid, nextLines) => {
+    if (nextLines === null) await remove(ref(db, `territories/${tid}/progress_lines`));
+    else await set(ref(db, `territories/${tid}/progress_lines`), nextLines);
+  },
+  onRecordActivity: (action, territory, detail) => recordActivity(action, territory, detail)
+});
+
 registerPwa({ installBtnId: "installPwaBtn" });
 initNetworkStatusPill();
-initModalDismissals();
+initModalDismissals(() => {
+  if (document.getElementById("detailModal")?.style.display !== "flex") {
+    closeModal();
+  }
+});
+document.getElementById("detailModal")?.addEventListener("click", (e) => {
+  if (e.target === e.currentTarget) closeModal();
+});
 bindMemberAuthTypeControls();
 attachHolderAutocomplete(document.getElementById("fPemegang"), () => collectHolderSuggestions(allMembers, allTerritories));
 initBrowserNotifSupport(() => getNotifSummaryCounts());
@@ -556,6 +576,7 @@ function listenTerritories() {
     }
     if (selectedId && allTerritories[selectedId] && document.getElementById("detailModal").style.display === "flex") {
       renderHistoryList(allTerritories[selectedId]);
+      progressLineCtrl.refreshFromData();
     }
   });
 }
@@ -1213,6 +1234,7 @@ document.getElementById("fNamaDaerah")?.addEventListener("input", () => {
 });
 
 function closeModal() {
+  progressLineCtrl.reset();
   document.getElementById("detailModal").style.display = "none";
   document.documentElement.style.overflow = "";
   document.body.style.overflow = "";
@@ -1315,6 +1337,7 @@ document.getElementById("toggleAttrBtn")?.addEventListener("click", () => {
 window.openDetail = function (id) {
   selectedId = id;
   editHistoryMode = false;
+  progressLineCtrl.setTerritory(id);
   const t = allTerritories[id];
   if (!t) return;
 
@@ -1421,9 +1444,10 @@ window.openDetail = function (id) {
     map.invalidateSize();
     if (currentPolygon) map.removeLayer(currentPolygon);
     if (t.koordinat && t.koordinat.length > 0) {
-      currentPolygon = L.polygon(t.koordinat, { color: "#2563eb", fillOpacity: 0.25 }).addTo(map);
+      currentPolygon = L.polygon(t.koordinat, { color: "#2563eb", fillOpacity: 0.25, interactive: false }).addTo(map);
       map.fitBounds(currentPolygon.getBounds(), { padding: [20, 20] });
     }
+    progressLineCtrl.bindMap(map);
   }, 150);
 };
 

@@ -1,4 +1,10 @@
-import { escapeHtml, formatShortKdl, matchesTerritorySearch } from "./core.js";
+import {
+  escapeHtml,
+  formatShortKdl,
+  matchesTerritorySearch,
+  normalizeProgressLines,
+  canEditTerritoryProgressLines
+} from "./core.js";
 
 function ensureToastStack() {
   let stack = document.getElementById("teritaToastStack");
@@ -709,4 +715,401 @@ export function syncFullMapLegend(legendEl, colorMode = "status", { hasTipe1Acce
     <span><i style="background: #ef4444;"></i> Audit</span>
     <span class="legend-hint"><i class="is-dashed-outline"></i> Belum dicetak</span>
   `;
+}
+
+const MAX_PROGRESS_LINES = 20;
+const MAX_POINTS_PER_LINE = 200;
+
+function extractLineData(line) {
+  if (Array.isArray(line)) {
+    return { points: line, color: "#ef4444" };
+  }
+  return {
+    points: Array.isArray(line?.points) ? line.points : [],
+    color: line?.color || "#ef4444"
+  };
+}
+
+export function createProgressLineController({
+  getMap,
+  getMapContainer,
+  getTerritory,
+  getProfile,
+  onSaveLines,
+  onRecordActivity
+}) {
+  let mapInstance = null;
+  let savedLayerGroup = null;
+  let draftLayerGroup = null;
+  let currentTid = null;
+  let isDrawing = false;
+  let isDeleteMode = false;
+  let draftPoints = [];
+  let isSaving = false;
+  let clickBound = false;
+
+  const els = () => ({
+    toolbar: document.getElementById("progressLinesToolbar"),
+    idleRow: document.getElementById("plIdleControls"),
+    drawRow: document.getElementById("plDrawControls"),
+    delRow: document.getElementById("plDeleteControls"),
+    drawBtn: document.getElementById("plDrawBtn"),
+    delModeBtn: document.getElementById("plDeleteModeBtn"),
+    countLabel: document.getElementById("plCountLabel"),
+    drawHint: document.getElementById("plDrawHint"),
+    undoBtn: document.getElementById("plUndoBtn"),
+    saveBtn: document.getElementById("plSaveBtn"),
+    cancelBtn: document.getElementById("plCancelBtn"),
+    delChips: document.getElementById("plDeleteLineChips"),
+    delLastBtn: document.getElementById("plDeleteLastBtn"),
+    delCancelBtn: document.getElementById("plDeleteCancelBtn"),
+    legend: document.getElementById("progressLinesLegend"),
+    legendText: document.getElementById("progressLinesLegendText")
+  });
+
+  function canEdit() {
+    return canEditTerritoryProgressLines(getProfile?.());
+  }
+
+  function getSavedLines() {
+    const t = currentTid ? getTerritory?.(currentTid) : null;
+    return normalizeProgressLines(t?.progress_lines);
+  }
+
+  function ensureLayers() {
+    const map = mapInstance || getMap?.();
+    if (!map || typeof L === "undefined") return null;
+    mapInstance = map;
+    if (!savedLayerGroup) savedLayerGroup = L.layerGroup().addTo(map);
+    if (!draftLayerGroup) draftLayerGroup = L.layerGroup().addTo(map);
+    if (!clickBound) {
+      map.on("click", handleMapClick);
+      clickBound = true;
+    }
+    return map;
+  }
+
+  function setMapInteractionMode(drawing) {
+    const map = mapInstance || getMap?.();
+    const container = getMapContainer?.();
+    if (container) container.classList.toggle("is-drawing-progress", drawing);
+    if (!map) return;
+    if (drawing) {
+      map.doubleClickZoom?.disable();
+      map.boxZoom?.disable();
+    } else {
+      map.doubleClickZoom?.enable();
+      map.boxZoom?.enable();
+    }
+  }
+
+  function clearDraftLayers() {
+    draftLayerGroup?.clearLayers();
+  }
+
+  function renderDraft() {
+    ensureLayers();
+    clearDraftLayers();
+    if (!isDrawing || !draftLayerGroup) return;
+
+    if (draftPoints.length >= 2) {
+      L.polyline(draftPoints, {
+        color: "#ef4444",
+        weight: 3.5,
+        opacity: 0.9,
+        dashArray: "8, 6",
+        interactive: false
+      }).addTo(draftLayerGroup);
+    }
+
+    draftPoints.forEach((pt, idx) => {
+      const isEdge = idx === 0 || idx === draftPoints.length - 1;
+      L.circleMarker(pt, {
+        radius: isEdge ? 5.5 : 4,
+        color: "#ffffff",
+        weight: 2,
+        fillColor: idx === 0 ? "#2563eb" : "#ef4444",
+        fillOpacity: 1,
+        interactive: false
+      }).addTo(draftLayerGroup);
+    });
+  }
+
+  function renderSavedLines() {
+    ensureLayers();
+    savedLayerGroup?.clearLayers();
+    const lines = getSavedLines();
+    if (!savedLayerGroup) return;
+
+    lines.forEach((rawLine, idx) => {
+      const { points, color } = extractLineData(rawLine);
+      if (points.length < 2) return;
+      const poly = L.polyline(points, {
+        color: color || "#ef4444",
+        weight: isDeleteMode ? 4.5 : 3.5,
+        opacity: 0.9,
+        dashArray: "8, 6",
+        interactive: isDeleteMode
+      }).addTo(savedLayerGroup);
+
+      if (isDeleteMode) {
+        poly.bindTooltip(`Hapus Garis #${idx + 1}`, { sticky: true });
+        poly.on("click", (e) => {
+          L.DomEvent.stopPropagation(e);
+          confirmAndDeleteLine(idx);
+        });
+      }
+    });
+  }
+
+  function syncUI() {
+    const ui = els();
+    const lines = getSavedLines();
+    const editable = canEdit();
+
+    if (ui.legend) {
+      if (lines.length > 0) {
+        ui.legend.style.display = "flex";
+        if (ui.legendText) {
+          ui.legendText.textContent = `Garis putus-putus menandakan jalur/area sudah dikerjakan (${lines.length} garis)`;
+        }
+      } else {
+        ui.legend.style.display = "none";
+      }
+    }
+
+    if (!ui.toolbar) return;
+    if (!editable || !currentTid) {
+      ui.toolbar.style.display = "none";
+      return;
+    }
+
+    ui.toolbar.style.display = "flex";
+    if (ui.idleRow) ui.idleRow.style.display = (!isDrawing && !isDeleteMode) ? "flex" : "none";
+    if (ui.drawRow) ui.drawRow.style.display = isDrawing ? "flex" : "none";
+    if (ui.delRow) ui.delRow.style.display = isDeleteMode ? "flex" : "none";
+
+    if (ui.countLabel) {
+      ui.countLabel.textContent = lines.length > 0 ? `${lines.length}/${MAX_PROGRESS_LINES} garis` : "";
+      ui.countLabel.style.display = lines.length > 0 ? "inline-flex" : "none";
+    }
+    if (ui.drawBtn) {
+      ui.drawBtn.disabled = isSaving || lines.length >= MAX_PROGRESS_LINES;
+      ui.drawBtn.title = lines.length >= MAX_PROGRESS_LINES
+        ? `Maksimal ${MAX_PROGRESS_LINES} garis per wilayah`
+        : "Gambar garis progres baru pada peta";
+    }
+    if (ui.delModeBtn) {
+      ui.delModeBtn.disabled = isSaving || lines.length === 0;
+    }
+
+    if (isDrawing) {
+      if (ui.drawHint) {
+        ui.drawHint.textContent = draftPoints.length < 2
+          ? `Ketuk peta untuk tambah titik (${draftPoints.length}/2 min, maks ${MAX_POINTS_PER_LINE})`
+          : `${draftPoints.length}/${MAX_POINTS_PER_LINE} titik siap disimpan`;
+      }
+      if (ui.undoBtn) ui.undoBtn.disabled = isSaving || draftPoints.length === 0;
+      if (ui.saveBtn) ui.saveBtn.disabled = isSaving || draftPoints.length < 2;
+    }
+
+    if (isDeleteMode && ui.delChips) {
+      ui.delChips.innerHTML = lines
+        .map((_, idx) => `<button type="button" class="pl-del-chip" data-pl-del-idx="${idx}">Garis #${idx + 1}</button>`)
+        .join("");
+      if (ui.delLastBtn) ui.delLastBtn.disabled = isSaving || lines.length === 0;
+    }
+  }
+
+  function handleMapClick(e) {
+    if (!isDrawing || !canEdit() || !currentTid || isSaving) return;
+    if (draftPoints.length >= MAX_POINTS_PER_LINE) {
+      showToast(`Maksimal ${MAX_POINTS_PER_LINE} titik per garis.`, "warning");
+      return;
+    }
+    const lat = Number(e.latlng.lat.toFixed(6));
+    const lng = Number(e.latlng.lng.toFixed(6));
+    draftPoints.push([lat, lng]);
+    renderDraft();
+    syncUI();
+  }
+
+  async function saveCurrentDrawing() {
+    if (!isDrawing || !canEdit() || !currentTid || isSaving) return;
+    if (draftPoints.length < 2) {
+      showToast("Tambahkan minimal 2 titik pada peta.", "warning");
+      return;
+    }
+    const existing = getSavedLines().map((l) => extractLineData(l).points);
+    if (existing.length >= MAX_PROGRESS_LINES) {
+      showToast(`Maksimal ${MAX_PROGRESS_LINES} garis per wilayah.`, "warning");
+      return;
+    }
+
+    const nextLines = [...existing, draftPoints.slice(0, MAX_POINTS_PER_LINE)];
+    const targetTid = currentTid;
+    const territorySnap = getTerritory?.(targetTid);
+    const pointCount = draftPoints.length;
+
+    isSaving = true;
+    syncUI();
+    try {
+      await onSaveLines?.(targetTid, nextLines);
+      await onRecordActivity?.("Tambah Garis Progres", territorySnap, `${pointCount} titik (total ${nextLines.length} garis)`);
+      isDrawing = false;
+      draftPoints = [];
+      setMapInteractionMode(false);
+      clearDraftLayers();
+      renderSavedLines();
+      showToast("Garis progres berhasil disimpan.", "success");
+    } catch {
+      showToast("Gagal menyimpan garis progres.", "error");
+    } finally {
+      isSaving = false;
+      syncUI();
+    }
+  }
+
+  async function confirmAndDeleteLine(index) {
+    if (!canEdit() || !currentTid || isSaving) return;
+    const existing = getSavedLines().map((l) => extractLineData(l).points);
+    if (index < 0 || index >= existing.length) return;
+
+    const ok = await showConfirm(`Hapus Garis Progres #${index + 1} pada wilayah ini?`, {
+      title: "Hapus Garis Progres",
+      confirmText: "Hapus Garis"
+    });
+    if (!ok) return;
+
+    const targetTid = currentTid;
+    const territorySnap = getTerritory?.(targetTid);
+    const nextLines = existing.filter((_, i) => i !== index);
+
+    isSaving = true;
+    syncUI();
+    try {
+      await onSaveLines?.(targetTid, nextLines.length > 0 ? nextLines : null);
+      await onRecordActivity?.("Hapus Garis Progres", territorySnap, `Garis #${index + 1} dihapus (sisa ${nextLines.length})`);
+      isDeleteMode = false;
+      renderSavedLines();
+      showToast("Garis progres dihapus.", "info");
+    } catch {
+      showToast("Gagal menghapus garis progres.", "error");
+    } finally {
+      isSaving = false;
+      syncUI();
+    }
+  }
+
+  function bindToolbarEvents() {
+    const ui = els();
+    if (!ui.toolbar || ui.toolbar.dataset.plBound === "1") return;
+    ui.toolbar.dataset.plBound = "1";
+
+    ui.drawBtn?.addEventListener("click", () => {
+      if (!canEdit() || !currentTid) return;
+      if (getSavedLines().length >= MAX_PROGRESS_LINES) {
+        showToast(`Maksimal ${MAX_PROGRESS_LINES} garis per wilayah.`, "warning");
+        return;
+      }
+      isDeleteMode = false;
+      isDrawing = true;
+      draftPoints = [];
+      setMapInteractionMode(true);
+      renderSavedLines();
+      renderDraft();
+      syncUI();
+    });
+
+    ui.undoBtn?.addEventListener("click", () => {
+      if (!isDrawing || draftPoints.length === 0) return;
+      draftPoints.pop();
+      renderDraft();
+      syncUI();
+    });
+
+    ui.saveBtn?.addEventListener("click", saveCurrentDrawing);
+
+    ui.cancelBtn?.addEventListener("click", () => {
+      isDrawing = false;
+      draftPoints = [];
+      setMapInteractionMode(false);
+      clearDraftLayers();
+      syncUI();
+    });
+
+    ui.delModeBtn?.addEventListener("click", () => {
+      if (!canEdit() || !currentTid) return;
+      const lines = getSavedLines();
+      if (lines.length === 0) return;
+      if (lines.length === 1) {
+        confirmAndDeleteLine(0);
+        return;
+      }
+      isDrawing = false;
+      draftPoints = [];
+      setMapInteractionMode(false);
+      clearDraftLayers();
+      isDeleteMode = true;
+      renderSavedLines();
+      syncUI();
+    });
+
+    ui.delChips?.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-pl-del-idx]");
+      if (!btn) return;
+      const idx = parseInt(btn.dataset.plDelIdx, 10);
+      if (!isNaN(idx)) confirmAndDeleteLine(idx);
+    });
+
+    ui.delLastBtn?.addEventListener("click", () => {
+      const lines = getSavedLines();
+      if (lines.length > 0) confirmAndDeleteLine(lines.length - 1);
+    });
+
+    ui.delCancelBtn?.addEventListener("click", () => {
+      isDeleteMode = false;
+      renderSavedLines();
+      syncUI();
+    });
+  }
+
+  return {
+    setTerritory(tid) {
+      bindToolbarEvents();
+      currentTid = tid || null;
+      isDrawing = false;
+      isDeleteMode = false;
+      draftPoints = [];
+      setMapInteractionMode(false);
+      clearDraftLayers();
+      if (mapInstance) renderSavedLines();
+      syncUI();
+    },
+    bindMap(map) {
+      if (map) mapInstance = map;
+      bindToolbarEvents();
+      ensureLayers();
+      renderSavedLines();
+      if (isDrawing) renderDraft();
+      syncUI();
+    },
+    refreshFromData() {
+      if (!currentTid) return;
+      if (!isDrawing && !isDeleteMode) {
+        if (mapInstance) renderSavedLines();
+      }
+      syncUI();
+    },
+    reset() {
+      currentTid = null;
+      isDrawing = false;
+      isDeleteMode = false;
+      draftPoints = [];
+      setMapInteractionMode(false);
+      clearDraftLayers();
+      savedLayerGroup?.clearLayers();
+      syncUI();
+    }
+  };
 }

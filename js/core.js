@@ -678,3 +678,33 @@ export function canReceiveAnomalyNotifForTerritory(profile, territory) {
   }
   return true;
 }
+
+export function normalizeProgressLines(raw) {
+  if (!raw) return [];
+  const list = Array.isArray(raw) ? raw : Object.values(raw);
+  return list
+    .map((line) => {
+      const pts = Array.isArray(line) ? line : Object.values(line || {});
+      return pts
+        .map((pt) => {
+          if (Array.isArray(pt) && pt.length >= 2) {
+            const lat = Number(pt[0]);
+            const lng = Number(pt[1]);
+            if (Number.isFinite(lat) && Number.isFinite(lng)) {
+              return [Number(lat.toFixed(6)), Number(lng.toFixed(6))];
+            }
+          }
+          return null;
+        })
+        .filter(Boolean);
+    })
+    .filter((pts) => pts.length >= 2);
+}
+
+export function canEditTerritoryProgressLines(profile) {
+  if (!profile) return false;
+  return (
+    profile.role_daerah === "hamba_daerah" ||
+    profile.role_daerah === "asisten_hamba_daerah"
+  );
+}
