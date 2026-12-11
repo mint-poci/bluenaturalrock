@@ -1,4 +1,4 @@
-const CACHE_NAME = "terita-shell-v4";
+const CACHE_NAME = "terita-shell-v5";
 const SHELL_ASSETS = [
   "./",
   "./index.html",
@@ -13,6 +13,7 @@ const SHELL_ASSETS = [
   "./js/ui.js",
   "./js/app.js",
   "./js/desktop.js",
+  "./js/kpw.js",
   "./js/s13-export.js",
   "./icons/icon-192.png",
   "./icons/icon-512.png",

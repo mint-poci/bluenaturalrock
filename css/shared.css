@@ -773,3 +773,136 @@ main > section {
   border-top: 3px dashed #ef4444;
   flex-shrink: 0;
 }
+
+/* ============================================================
+   KPW — Kunjungan Pengawas Wilayah
+   Dipakai bersama oleh dashboard.html dan desktop.html
+   ============================================================ */
+
+.kpw-save-status {
+  font-size: 0.72rem; font-weight: 600; color: var(--muted);
+  opacity: 0; transition: opacity 0.18s ease; white-space: nowrap;
+}
+.kpw-save-status.is-visible { opacity: 1; }
+.kpw-save-status.is-error { color: var(--danger); }
+
+.kpw-loading {
+  padding: 1.2rem 0; text-align: center;
+  font-size: 0.8rem; color: var(--muted);
+}
+
+.kpw-empty {
+  display: flex; flex-direction: column; gap: 0.55rem;
+  padding: 1.1rem; border: 1px dashed var(--border); border-radius: 12px;
+  background: var(--hover);
+}
+.kpw-empty-title { font-size: 0.86rem; font-weight: 700; color: var(--text); }
+.kpw-empty-text { font-size: 0.78rem; color: var(--muted); line-height: 1.5; }
+.kpw-empty-btn { width: auto; align-self: flex-start; padding: 0.5rem 1rem; font-size: 0.8rem; }
+
+.kpw-week {
+  display: flex; align-items: center; justify-content: space-between; gap: 0.75rem;
+  flex-wrap: wrap;
+  padding: 0.7rem 0.85rem; margin-bottom: 0.7rem;
+  border: 1px solid var(--glass-border); border-radius: 12px;
+  background: var(--hover);
+}
+.kpw-week-label {
+  font-size: 0.66rem; font-weight: 700; text-transform: uppercase;
+  letter-spacing: 0.06em; color: var(--muted);
+}
+.kpw-week-range { font-size: 0.92rem; font-weight: 700; color: var(--text); margin-top: 0.1rem; }
+.kpw-week-hint { font-size: 0.72rem; color: var(--muted); margin-top: 0.15rem; }
+.kpw-week-hint.is-warning { color: var(--warning); font-weight: 600; }
+
+.kpw-week-edit {
+  display: flex; align-items: center; gap: 0.4rem;
+  font-size: 0.72rem; font-weight: 600; color: var(--muted);
+}
+.kpw-week-edit input {
+  padding: 0.35rem 0.5rem; border-radius: 8px; border: 1px solid var(--border);
+  background: var(--input-bg); color: var(--text);
+  font-size: 0.78rem; font-family: inherit;
+}
+.kpw-week-edit input:focus {
+  outline: none; border-color: var(--primary);
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+}
+
+.kpw-days {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 0.6rem;
+}
+
+.kpw-day {
+  border: 1px solid var(--glass-border); border-radius: 12px;
+  padding: 0.7rem 0.75rem; background: var(--card);
+}
+.kpw-day-head {
+  display: flex; align-items: baseline; gap: 0.4rem;
+  margin-bottom: 0.55rem; padding-bottom: 0.45rem;
+  border-bottom: 1px solid var(--glass-border);
+}
+.kpw-day-name { font-size: 0.84rem; font-weight: 700; color: var(--text); }
+.kpw-day-date { font-size: 0.74rem; color: var(--muted); }
+.kpw-day-index {
+  margin-left: auto; font-size: 0.64rem; color: var(--muted);
+  text-transform: uppercase; letter-spacing: 0.05em;
+}
+
+.kpw-slot { margin-bottom: 0.5rem; }
+.kpw-slot:last-child { margin-bottom: 0; }
+.kpw-slot-label {
+  font-size: 0.66rem; font-weight: 700; text-transform: uppercase;
+  letter-spacing: 0.05em; color: var(--muted); margin-bottom: 0.22rem;
+}
+
+.kpw-select, .kpw-note-input {
+  width: 100%; padding: 0.42rem 0.55rem; border-radius: 8px;
+  border: 1px solid var(--border); background: var(--input-bg); color: var(--text);
+  font-size: 0.79rem; font-family: inherit;
+}
+.kpw-select:focus, .kpw-note-input:focus {
+  outline: none; border-color: var(--primary);
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+}
+.kpw-select:disabled { opacity: 0.55; cursor: not-allowed; }
+
+.kpw-value { font-size: 0.8rem; color: var(--text); padding: 0.34rem 0; }
+.kpw-hint { font-size: 0.68rem; color: var(--muted); margin-top: 0.2rem; }
+
+.kpw-slot-meta {
+  display: flex; align-items: center; gap: 0.3rem; flex-wrap: wrap;
+  margin-top: 0.28rem; font-size: 0.7rem; color: var(--muted);
+}
+.kpw-link {
+  background: none; border: none; padding: 0; margin: 0;
+  font: inherit; font-weight: 600; color: var(--primary);
+  cursor: pointer; text-align: left;
+}
+.kpw-link:hover { text-decoration: underline; }
+.kpw-dot { color: var(--border); }
+.kpw-lines { font-variant-numeric: tabular-nums; }
+.kpw-lines.is-empty { color: var(--warning); font-weight: 600; }
+
+.kpw-warn {
+  margin-top: 0.3rem; padding: 0.3rem 0.45rem; border-radius: 7px;
+  font-size: 0.68rem; line-height: 1.4;
+  color: #b45309; background: rgba(245, 158, 11, 0.12);
+  border: 1px solid rgba(245, 158, 11, 0.26);
+}
+[data-theme="dark"] .kpw-warn { color: #fbbf24; }
+
+.kpw-note { margin-top: 0.5rem; }
+
+@media (max-width: 767px) {
+  .kpw-days { grid-template-columns: 1fr; }
+  .kpw-week { align-items: flex-start; }
+}
+
+.kpw-empty-actions {
+  display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap;
+}
+.kpw-empty-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.66rem; color: var(--muted); opacity: 0.85;
+}

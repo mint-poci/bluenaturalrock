@@ -96,6 +96,24 @@
         ".write": "auth != null && !data.exists() && newData.exists() && (auth.token.email === 'edenpemalang@gmail.com' || root.child('users').child(auth.token.email.replace('.', ',')).exists())",
         ".validate": "newData.hasChildren(['actor_name', 'actor_email', 'action', 'timestamp']) && newData.child('actor_email').val() === auth.token.email"
       }
+    },
+    "kpw": {
+      ".read": "auth != null && (auth.token.email === 'edenpemalang@gmail.com' || root.child('users').child(auth.token.email.replace('.', ',')).child('role_daerah').val().matches(/^(hamba_daerah|asisten_hamba_daerah|pengawas_dinas|koordinator_badan_penatua)$/))",
+      "mulai": {
+        ".write": "auth != null && (auth.token.email === 'edenpemalang@gmail.com' || root.child('users').child(auth.token.email.replace('.', ',')).child('role_daerah').val() === 'hamba_daerah')",
+        ".validate": "newData.isString() && newData.val().matches(/^\\d{4}-\\d{2}-\\d{2}$/)"
+      },
+      "hari": {
+        ".write": "auth != null && (auth.token.email === 'edenpemalang@gmail.com' || root.child('users').child(auth.token.email.replace('.', ',')).child('role_daerah').val().matches(/^(hamba_daerah|asisten_hamba_daerah)$/))",
+        "$tanggal": {
+          ".validate": "$tanggal.matches(/^\\d{4}-\\d{2}-\\d{2}$/) && (!newData.child('utama').exists() || (newData.child('utama').isString() && newData.child('utama').val().length <= 64)) && (!newData.child('catatan').exists() || (newData.child('catatan').isString() && newData.child('catatan').val().length <= 160))",
+          "cadangan": {
+            "$idx": {
+              ".validate": "$idx.matches(/^[01]$/) && newData.isString() && newData.val().length <= 64"
+            }
+          }
+        }
+      }
     }
   }
 }

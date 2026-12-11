@@ -8,6 +8,7 @@ import {
   updateCurrentUserPassword
 } from "./firebase-config.js";
 import { generateS13Pdf } from "./s13-export.js";
+import { createKpwPage } from "./kpw.js";
 import {
   TIPE1_LABELS,
   TIPE2_LABELS,
@@ -89,6 +90,7 @@ function canEditThisTerritory(t) {
 
 let allTerritories = {};
 let allMembers = {};
+let kpwPage = null;
 
 let activeKdlFilter = "ALL";
 let printQuickFilter = "";
@@ -295,7 +297,10 @@ onAuthStateChanged(auth, async (user) => {
   document.getElementById("greetingKdlText").textContent = currentProfile.kdl || "Semua KDL";
 
   if (hasTipe1Access) {
-    document.getElementById("dtabMembers").style.display = "inline-flex";
+    const dtabKpw = document.getElementById("dtabKpw");
+    const membersBtn = document.getElementById("openMembersBtn");
+    if (dtabKpw) dtabKpw.style.display = "inline-flex";
+    if (membersBtn) membersBtn.style.display = "flex";
     document.getElementById("s13FeatureCard").style.display = "block";
     listenS13Logs();
   } else {
@@ -332,6 +337,18 @@ onAuthStateChanged(auth, async (user) => {
 
   listenMembers();
   listenTerritories();
+
+  if (hasTipe1Access && !kpwPage) {
+    kpwPage = createKpwPage({
+      showToast,
+      getProfile: () => currentProfile,
+      getTerritories: () => allTerritories,
+      onOpenTerritory: (tid) => {
+        window.switchPage("pageTerritories");
+        window.openDetail(tid);
+      }
+    });
+  }
   initUpdatePasswordPrompt({
     currentProfile,
     currentUser: user,
@@ -606,6 +623,7 @@ function listenTerritories() {
       });
       progressLineCtrl.refreshFromData();
     }
+    kpwPage?.refresh();
   });
 }
 
@@ -2033,12 +2051,13 @@ document.getElementById("applyBulkBtn")?.addEventListener("click", async (e) => 
 // === NAVIGASI HALAMAN & SHORTCUT ===
 window.switchPage = function (pageId) {
   if (pageId === "pageMembers" && !hasTipe1Access) return;
+  if (pageId === "pageKpw" && !hasTipe1Access) return;
   if (pageId === "pageBulk" && !hasBulkAccess) return;
 
   currentDesktopPage = pageId;
   persistDesktopUiState();
 
-  ["pageHome", "pageTerritories", "pageFullMap", "pageMembers", "pageBulk"].forEach(p => {
+  ["pageHome", "pageTerritories", "pageFullMap", "pageMembers", "pageKpw", "pageBulk"].forEach(p => {
     const el = document.getElementById(p);
     if (el) el.style.display = (p === pageId) ? "block" : "none";
   });
@@ -2047,6 +2066,7 @@ window.switchPage = function (pageId) {
 
   if (pageId === "pageBulk") renderBulkList();
   if (pageId === "pageFullMap") setTimeout(() => renderFullMap(false), 60);
+  if (pageId === "pageKpw") kpwPage?.refresh(true);
   updateBulkSelectionUI();
 };
 
@@ -2167,6 +2187,11 @@ document.getElementById("openProfileModalBtn")?.addEventListener("click", () => 
   document.getElementById("profileInputName").value = profileName || user?.email?.split("@")[0] || "";
   document.getElementById("profileSaveMsg").style.display = "none";
   if (profileModal) profileModal.style.display = "flex";
+});
+
+document.getElementById("openMembersBtn")?.addEventListener("click", () => {
+  profileDropdown?.classList.remove("open");
+  window.switchPage("pageMembers");
 });
 
 function closeProfileModal() {

@@ -8,6 +8,7 @@ import {
   updateCurrentUserPassword
 } from "./firebase-config.js";
 import { generateS13Pdf } from "./s13-export.js";
+import { createKpwPage } from "./kpw.js";
 import {
   TIPE1_LABELS,
   TIPE2_LABELS,
@@ -87,6 +88,7 @@ function canEditThisTerritory(t) {
 }
 let allTerritories = {};
 let allMembers = {};
+let kpwPage = null;
 
 // State Filter Daftar Peta
 let activeKdlFilter = "ALL";
@@ -246,10 +248,12 @@ onAuthStateChanged(auth, async (user) => {
   document.getElementById("greetingKdlText").textContent = currentProfile.kdl || "Semua KDL";
 
   if (hasTipe1Access) {
-    const bnavMembers = document.getElementById("bnavMembers");
-    const dnavMembers = document.getElementById("dnavMembers");
-    if (bnavMembers) bnavMembers.style.display = "flex";
-    if (dnavMembers) dnavMembers.style.display = "inline-flex";
+    const bnavKpw = document.getElementById("bnavKpw");
+    const dtabKpw = document.getElementById("dtabKpw");
+    const membersBtn = document.getElementById("openMembersBtn");
+    if (bnavKpw) bnavKpw.style.display = "flex";
+    if (dtabKpw) dtabKpw.style.display = "inline-flex";
+    if (membersBtn) membersBtn.style.display = "flex";
 
     const s13Card = document.getElementById("s13FeatureCard");
     if (s13Card) s13Card.style.display = "block";
@@ -292,6 +296,19 @@ onAuthStateChanged(auth, async (user) => {
 
   listenMembers();
   listenTerritories();
+
+  if (hasTipe1Access && !kpwPage) {
+    kpwPage = createKpwPage({
+      showToast,
+      getProfile: () => currentProfile,
+      getTerritories: () => allTerritories,
+      onOpenTerritory: (tid) => {
+        window.switchPage("pageTerritories");
+        window.openDetail(tid);
+      }
+    });
+  }
+
   initUpdatePasswordPrompt({
     currentProfile,
     currentUser: user,
@@ -578,6 +595,7 @@ function listenTerritories() {
       renderHistoryList(allTerritories[selectedId]);
       progressLineCtrl.refreshFromData();
     }
+    kpwPage?.refresh();
   });
 }
 
@@ -1036,12 +1054,13 @@ document.getElementById("applyBulkBtn")?.addEventListener("click", async (e) => 
 // === NAVIGASI HALAMAN ===
 window.switchPage = function (pageId) {
   if (pageId === "pageMembers" && !hasTipe1Access) return;
+  if (pageId === "pageKpw" && !hasTipe1Access) return;
   if (pageId === "pageBulk" && !hasBulkAccess) return;
 
   currentMobilePage = pageId;
   persistMobileUiState();
 
-  ["pageHome", "pageTerritories", "pageFullMap", "pageMembers", "pageBulk"].forEach(p => {
+  ["pageHome", "pageTerritories", "pageFullMap", "pageMembers", "pageKpw", "pageBulk"].forEach(p => {
     const el = document.getElementById(p);
     if (!el) return;
     if (p === pageId) {
@@ -1060,6 +1079,7 @@ window.switchPage = function (pageId) {
     pageTerritories: "Daftar Peta",
     pageFullMap: "Peta Sebaran",
     pageMembers: "Anggota",
+    pageKpw: "Kunjungan Pengawas Wilayah",
     pageBulk: "Bulk Editor"
   };
   document.getElementById("headerTitle").textContent = titles[pageId] || "Terita";
@@ -1071,6 +1091,7 @@ window.switchPage = function (pageId) {
     setTimeout(() => map.invalidateSize(), 80);
   }
   if (pageId === "pageBulk") renderBulkList();
+  if (pageId === "pageKpw") kpwPage?.refresh(true);
   updateBulkSelectionUI();
 };
 
@@ -2312,6 +2333,11 @@ document.getElementById("openProfileModalBtn")?.addEventListener("click", () => 
   document.getElementById("profileInputName").value = profileName || user?.email?.split("@")[0] || "";
   document.getElementById("profileSaveMsg").style.display = "none";
   if (profileModal) profileModal.style.display = "flex";
+});
+
+document.getElementById("openMembersBtn")?.addEventListener("click", () => {
+  profileDropdown?.classList.remove("open");
+  window.switchPage("pageMembers");
 });
 
 function closeProfileModal() {
