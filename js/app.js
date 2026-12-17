@@ -251,11 +251,14 @@ onAuthStateChanged(auth, async (user) => {
     if (bnavMembers) bnavMembers.style.display = "flex";
     if (dnavMembers) dnavMembers.style.display = "inline-flex";
 
+    const s13Grid = document.getElementById("s13CardGrid");
+    if (s13Grid) s13Grid.style.display = "grid";
+
     const s13Card = document.getElementById("s13FeatureCard");
-    if (s13Card) s13Card.style.display = "block";
+    if (s13Card) s13Card.style.display = "flex";
 
     const toolCard = document.getElementById("toolFeatureCard");
-    if (toolCard) toolCard.style.display = "block";
+    if (toolCard) toolCard.style.display = "flex";
     const toolMenu = document.getElementById("openImportToolMenu");
     if (toolMenu) toolMenu.style.display = "flex";
 

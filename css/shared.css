@@ -773,3 +773,19 @@ main > section {
   border-top: 3px dashed #ef4444;
   flex-shrink: 0;
 }
+
+/* ============================================================
+   Kartu Aksi Cepat Beranda (S-13 & Alat Peta)
+   ============================================================ */
+.s13-card-title {
+  font-size: 0.92rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+}
+.s13-card-sub {
+  font-size: 0.74rem;
+  color: var(--muted);
+  margin-top: 0.1rem;
+  line-height: 1.35;
+}

@@ -420,6 +420,61 @@ main { max-width: 680px; width: 100%; margin: 0.85rem auto; padding: 0 0.9rem; }
   line-height: 1.4;
 }
 
+/* Kartu Aksi Cepat: dua kartu berdampingan (mobile) */
+.s13-card-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.65rem;
+  margin-bottom: 0.85rem;
+  align-items: stretch;
+}
+.s13-card-grid .s13-feature-card {
+  margin-bottom: 0;
+  padding: 0.75rem 0.7rem;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.s13-card-grid .s13-card-top {
+  gap: 0.5rem;
+  margin-bottom: 0.6rem;
+  align-items: flex-start;
+}
+.s13-card-grid .s13-doc-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+}
+.s13-card-grid .s13-doc-icon svg {
+  width: 17px;
+  height: 17px;
+}
+.s13-card-grid .s13-card-title { font-size: 0.79rem; line-height: 1.25; }
+.s13-card-grid .s13-card-sub { font-size: 0.67rem; line-height: 1.32; }
+.s13-card-grid .btn {
+  width: 100%;
+  padding: 0.55rem 0.45rem;
+  font-size: 0.75rem;
+  border-radius: 9px;
+  gap: 0.28rem;
+  white-space: nowrap;
+}
+.s13-card-grid .btn .ico-sm { width: 14px; height: 14px; }
+.s13-card-grid .s13-last-log {
+  margin-top: 0.5rem;
+  padding-top: 0.45rem;
+  font-size: 0.64rem;
+  gap: 0.28rem;
+}
+.s13-card-grid #s13LogList .hist-item {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.15rem;
+}
+.s13-card-grid #s13LogList .hist-item > div:last-child {
+  text-align: left !important;
+}
+
 /* Tag & Pill Daerah Kelompok */
 .dk-tag {
   display: inline-flex;

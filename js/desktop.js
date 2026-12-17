@@ -296,10 +296,14 @@ onAuthStateChanged(auth, async (user) => {
 
   if (hasTipe1Access) {
     document.getElementById("dtabMembers").style.display = "inline-flex";
-    document.getElementById("s13FeatureCard").style.display = "block";
+    const s13Grid = document.getElementById("s13CardGrid");
+    if (s13Grid) s13Grid.style.display = "grid";
+
+    const s13Card = document.getElementById("s13FeatureCard");
+    if (s13Card) s13Card.style.display = "flex";
 
     const toolCard = document.getElementById("toolFeatureCard");
-    if (toolCard) toolCard.style.display = "block";
+    if (toolCard) toolCard.style.display = "flex";
     const toolMenu = document.getElementById("openImportToolMenu");
     if (toolMenu) toolMenu.style.display = "flex";
 

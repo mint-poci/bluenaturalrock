@@ -539,6 +539,30 @@ main {
   user-select: none;
 }
 
+/* Kartu Aksi Cepat: dua kartu berdampingan (desktop) */
+.s13-card-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.85rem;
+  margin-bottom: 0.85rem;
+  align-items: stretch;
+}
+.s13-card-grid .s13-feature-card {
+  margin-bottom: 0;
+  padding: 0.85rem 1.05rem;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.s13-card-grid .s13-horizontal-row {
+  gap: 0.75rem;
+}
+.s13-card-grid .s13-card-top {
+  min-width: 0;
+}
+.s13-card-grid .s13-card-title { font-size: 0.9rem; }
+.s13-card-grid .s13-card-sub { font-size: 0.74rem; }
+
 /* BOTTOM HOME GRID (UNSLOPPED) */
 .home-bottom-grid {
   display: grid;
