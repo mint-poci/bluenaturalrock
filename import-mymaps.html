@@ -1343,12 +1343,29 @@
 
     async function fetchKmlByMid(mid) {
       const directUrl = `https://www.google.com/maps/d/kml?forcekml=1&mid=${mid}`;
-      const proxyUrl = `https://api.allorigins.win/raw?url=${encodeURIComponent(directUrl)}`;
-      const res = await fetch(proxyUrl);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const text = await res.text();
-      if (!text.includes('<kml')) throw new Error('Isi bukan KML (mungkin akses link belum publik)');
-      return text;
+      // Google sudah mengizinkan CORS (Access-Control-Allow-Origin: *), jadi coba langsung dulu.
+      // Proxy hanya dipakai sebagai cadangan kalau koneksi langsung diblokir.
+      const candidates = [
+        directUrl,
+        `https://api.allorigins.win/raw?url=${encodeURIComponent(directUrl)}`
+      ];
+      let lastErr = null;
+
+      for (const url of candidates) {
+        try {
+          const res = await fetch(url);
+          if (!res.ok) {
+            lastErr = new Error(`HTTP ${res.status}`);
+            continue;
+          }
+          const text = await res.text();
+          if (text.includes('<kml')) return text;
+          lastErr = new Error('Isi bukan KML (mungkin akses link belum publik)');
+        } catch (err) {
+          lastErr = new Error('Gagal terhubung ke Google (periksa koneksi internet)');
+        }
+      }
+      throw lastErr || new Error('Gagal mengambil KML');
     }
 
     function assignNumbersAndRender() {
