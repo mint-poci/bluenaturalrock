@@ -3,75 +3,169 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex,nofollow" />
+  <meta name="theme-color" content="#2563eb" />
   <title>Import Peta My Maps — Terita</title>
   <style>
     :root {
-      --bg: #f4f6f9;
+      --bg: #f1f5f9;
       --surface: #ffffff;
       --surface-2: #f8fafc;
       --border: #e2e8f0;
+      --border-strong: #cbd5e1;
       --text: #0f172a;
       --text-muted: #64748b;
       --primary: #2563eb;
       --primary-hover: #1d4ed8;
+      --primary-soft: rgba(37, 99, 235, 0.1);
       --success: #16a34a;
-      --warning: #d97706;
+      --success-hover: #15803d;
+      --success-soft: rgba(22, 163, 74, 0.13);
+      --warning: #b45309;
+      --warning-soft: rgba(245, 158, 11, 0.14);
       --danger: #dc2626;
-      --radius: 12px;
-      --shadow: 0 4px 20px rgba(15, 23, 42, 0.06);
+      --danger-hover: #b91c1c;
+      --danger-soft: rgba(220, 38, 38, 0.1);
+      --radius: 14px;
+      --radius-sm: 10px;
+      --shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 10px 30px rgba(15, 23, 42, 0.06);
+      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     }
 
     @media (prefers-color-scheme: dark) {
       :root {
         --bg: #0b1120;
         --surface: #111827;
-        --surface-2: #1e293b;
-        --border: #334155;
+        --surface-2: #172033;
+        --border: #263043;
+        --border-strong: #334155;
         --text: #f1f5f9;
         --text-muted: #94a3b8;
         --primary: #3b82f6;
         --primary-hover: #2563eb;
-        --shadow: 0 4px 24px rgba(0, 0, 0, 0.35);
+        --primary-soft: rgba(59, 130, 246, 0.16);
+        --success: #22c55e;
+        --success-hover: #16a34a;
+        --success-soft: rgba(34, 197, 94, 0.14);
+        --warning: #fbbf24;
+        --warning-soft: rgba(251, 191, 36, 0.14);
+        --danger: #ef4444;
+        --danger-hover: #dc2626;
+        --danger-soft: rgba(239, 68, 68, 0.14);
+        --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 12px 32px rgba(0, 0, 0, 0.35);
       }
     }
 
     * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; }
 
     body {
-      margin: 0;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
       background: var(--bg);
       color: var(--text);
       line-height: 1.5;
-      padding: 24px 16px 60px;
+      -webkit-font-smoothing: antialiased;
     }
 
+    .hidden { display: none !important; }
+
+    /* ============ GERBANG: BOOT / LOGIN / DITOLAK ============ */
+    .gate {
+      min-height: 100vh;
+      min-height: 100dvh;
+      display: grid;
+      place-items: center;
+      padding: 24px 16px;
+    }
+    .gate-card {
+      width: 100%;
+      max-width: 390px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 28px 24px 24px;
+      box-shadow: var(--shadow);
+    }
+    .gate-center { text-align: center; }
+    .gate-mark {
+      width: 46px;
+      height: 46px;
+      border-radius: 13px;
+      background: var(--primary-soft);
+      color: var(--primary);
+      display: grid;
+      place-items: center;
+      margin-bottom: 14px;
+    }
+    .gate-mark svg { width: 24px; height: 24px; }
+    .gate-card h1 { font-size: 1.22rem; margin: 0 0 6px; font-weight: 700; letter-spacing: -0.02em; }
+    .gate-sub { font-size: 0.86rem; color: var(--text-muted); margin: 0 0 18px; }
+    .gate-card label { display: block; font-size: 0.78rem; font-weight: 600; color: var(--text-muted); margin: 12px 0 5px; }
+    .gate-link {
+      display: block;
+      text-align: center;
+      margin-top: 14px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      text-decoration: none;
+    }
+    .gate-link:hover { color: var(--primary); }
+    .gate-icon {
+      width: 46px;
+      height: 46px;
+      border-radius: 50%;
+      background: var(--warning-soft);
+      color: var(--warning);
+      display: grid;
+      place-items: center;
+      margin: 0 auto 12px;
+      font-size: 1.3rem;
+      font-weight: 800;
+    }
+    .gate-muted { font-size: 0.84rem; color: var(--text-muted); margin: 0; }
+
+    .spinner {
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      border: 3px solid var(--border);
+      border-top-color: var(--primary);
+      margin: 0 auto 12px;
+      animation: spin 0.7s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .form-error {
+      margin-top: 12px;
+      padding: 9px 12px;
+      border-radius: 9px;
+      font-size: 0.8rem;
+      line-height: 1.45;
+      color: var(--danger);
+      background: var(--danger-soft);
+      border: 1px solid rgba(220, 38, 38, 0.25);
+    }
+
+    /* ============ LAYOUT ============ */
     .container {
-      max-width: 980px;
+      max-width: 1040px;
       margin: 0 auto;
+      padding: 22px 16px 64px;
     }
 
-    header {
+    .topbar {
       display: flex;
       justify-content: space-between;
-      align-items: center;
+      align-items: flex-start;
       flex-wrap: wrap;
       gap: 12px;
-      margin-bottom: 20px;
+      margin-bottom: 16px;
     }
+    .brand h1 { font-size: 1.35rem; margin: 0; font-weight: 700; letter-spacing: -0.02em; }
+    .brand p { margin: 3px 0 0; font-size: 0.86rem; color: var(--text-muted); max-width: 54ch; }
 
-    header h1 {
-      font-size: 1.4rem;
-      margin: 0;
-      font-weight: 700;
-      letter-spacing: -0.02em;
-    }
-
-    header p {
-      margin: 2px 0 0;
-      font-size: 0.9rem;
-      color: var(--text-muted);
-    }
+    .topbar-right { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 
     .badge {
       display: inline-flex;
@@ -79,26 +173,116 @@
       gap: 6px;
       padding: 6px 12px;
       border-radius: 999px;
-      font-size: 0.82rem;
+      font-size: 0.78rem;
       font-weight: 600;
       background: var(--surface);
       border: 1px solid var(--border);
       color: var(--text-muted);
+      white-space: nowrap;
     }
+    .badge.is-error { color: var(--danger); border-color: rgba(220, 38, 38, 0.3); }
 
+    .user-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 4px 6px 4px 4px;
+      box-shadow: var(--shadow);
+      max-width: 100%;
+    }
+    .avatar {
+      width: 30px;
+      height: 30px;
+      flex: none;
+      border-radius: 50%;
+      background: var(--primary);
+      color: #fff;
+      display: grid;
+      place-items: center;
+      font-size: 0.72rem;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+    }
+    .user-meta { display: flex; flex-direction: column; line-height: 1.15; min-width: 0; }
+    .user-name {
+      font-size: 0.78rem;
+      font-weight: 600;
+      max-width: 150px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .user-role { font-size: 0.67rem; color: var(--text-muted); white-space: nowrap; }
+
+    /* ============ TAB ============ */
+    .tabs {
+      display: inline-flex;
+      gap: 4px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 4px;
+      margin-bottom: 16px;
+      box-shadow: var(--shadow);
+    }
+    .tab {
+      border: none;
+      background: transparent;
+      padding: 8px 18px;
+      border-radius: 9px;
+      font-family: inherit;
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      cursor: pointer;
+      transition: background 0.15s, color 0.15s;
+    }
+    .tab:hover { color: var(--text); }
+    .tab.active { background: var(--primary); color: #fff; }
+
+    /* ============ KARTU ============ */
     .card {
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: var(--radius);
-      padding: 20px;
+      padding: 18px;
       box-shadow: var(--shadow);
       margin-bottom: 16px;
     }
-
     .card h2 {
-      font-size: 1rem;
-      margin: 0 0 12px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.98rem;
+      margin: 0 0 4px;
+      font-weight: 700;
+    }
+    .card .hint { font-size: 0.8rem; color: var(--text-muted); margin: 0 0 14px; }
+    .step {
+      width: 22px;
+      height: 22px;
+      flex: none;
+      border-radius: 50%;
+      background: var(--primary);
+      color: #fff;
+      font-size: 0.7rem;
+      font-weight: 700;
+      display: grid;
+      place-items: center;
+    }
+    .count-chip {
+      margin-left: auto;
+      font-size: 0.72rem;
       font-weight: 600;
+      color: var(--text-muted);
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      padding: 3px 10px;
+      border-radius: 999px;
+      white-space: nowrap;
     }
 
     .grid-3 {
@@ -108,277 +292,981 @@
       margin-bottom: 14px;
     }
 
-    label {
-      display: block;
-      font-size: 0.82rem;
-      font-weight: 600;
-      color: var(--text-muted);
-      margin-bottom: 5px;
-    }
+    label { display: block; font-size: 0.8rem; font-weight: 600; color: var(--text-muted); margin-bottom: 5px; }
 
-    select, input[type="number"], input[type="text"], textarea {
+    select, input[type="text"], input[type="number"], input[type="email"], input[type="password"], input[type="search"], textarea {
       width: 100%;
       background: var(--surface-2);
       color: var(--text);
       border: 1px solid var(--border);
-      border-radius: 8px;
+      border-radius: var(--radius-sm);
       padding: 10px 12px;
       font-size: 0.9rem;
       font-family: inherit;
       outline: none;
-      transition: border-color 0.15s;
+      transition: border-color 0.15s, box-shadow 0.15s;
+      min-height: 42px;
     }
-
     select:focus, input:focus, textarea:focus {
       border-color: var(--primary);
+      box-shadow: 0 0 0 3px var(--primary-soft);
     }
 
     textarea {
       min-height: 115px;
       resize: vertical;
-      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-      font-size: 0.84rem;
+      font-family: var(--mono);
+      font-size: 0.82rem;
     }
 
     .dropzone {
       margin-top: 10px;
-      border: 1.5px dashed var(--border);
-      border-radius: 8px;
-      padding: 14px;
+      border: 1.5px dashed var(--border-strong);
+      border-radius: var(--radius-sm);
+      padding: 16px 14px;
       text-align: center;
-      font-size: 0.85rem;
+      font-size: 0.84rem;
       color: var(--text-muted);
       background: var(--surface-2);
       cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
     }
-
-    .actions {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 10px;
-      margin-top: 14px;
+    .dropzone:hover, .dropzone.is-dragover {
+      border-color: var(--primary);
+      background: var(--primary-soft);
+      color: var(--text);
     }
+    .dropzone strong { color: var(--text); }
 
-    button {
-      border: none;
-      border-radius: 8px;
+    /* ============ TOMBOL ============ */
+    .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+
+    .btn {
+      border: 1px solid transparent;
+      border-radius: var(--radius-sm);
       padding: 10px 16px;
-      font-size: 0.9rem;
+      min-height: 42px;
+      font-family: inherit;
+      font-size: 0.88rem;
       font-weight: 600;
       cursor: pointer;
-      transition: all 0.15s;
+      transition: background 0.15s, color 0.15s, border-color 0.15s, opacity 0.15s;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      white-space: nowrap;
     }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn-sm { padding: 6px 12px; min-height: 34px; font-size: 0.78rem; border-radius: 8px; }
+    .btn-block { width: 100%; }
 
-    .btn-primary {
-      background: var(--primary);
-      color: #fff;
-    }
+    .btn-primary { background: var(--primary); color: #fff; }
     .btn-primary:hover:not(:disabled) { background: var(--primary-hover); }
 
-    .btn-success {
-      background: var(--success);
-      color: #fff;
-    }
-    .btn-success:hover:not(:disabled) { filter: brightness(0.92); }
+    .btn-success { background: var(--success); color: #fff; }
+    .btn-success:hover:not(:disabled) { background: var(--success-hover); }
 
-    .btn-outline {
-      background: transparent;
-      color: var(--text);
-      border: 1px solid var(--border);
-    }
+    .btn-outline { background: transparent; color: var(--text); border-color: var(--border-strong); }
     .btn-outline:hover:not(:disabled) { background: var(--surface-2); }
 
-    button:disabled {
-      opacity: 0.55;
-      cursor: not-allowed;
-    }
+    .btn-danger { background: var(--danger); color: #fff; }
+    .btn-danger:hover:not(:disabled) { background: var(--danger-hover); }
 
+    .btn-danger-ghost {
+      background: transparent;
+      color: var(--danger);
+      border-color: rgba(220, 38, 38, 0.3);
+    }
+    .btn-danger-ghost:hover:not(:disabled) { background: var(--danger-soft); }
+
+    .btn-ghost { background: transparent; color: var(--text-muted); }
+    .btn-ghost:hover:not(:disabled) { background: var(--surface-2); color: var(--text); }
+
+    /* ============ TABEL PRATINJAU ============ */
     .table-wrap {
       overflow-x: auto;
       border: 1px solid var(--border);
-      border-radius: 8px;
+      border-radius: var(--radius-sm);
     }
-
-    table {
+    .preview-table {
       width: 100%;
       border-collapse: collapse;
       font-size: 0.86rem;
     }
-
-    th, td {
-      padding: 10px 12px;
+    .preview-table th, .preview-table td {
+      padding: 9px 12px;
       text-align: left;
       border-bottom: 1px solid var(--border);
       vertical-align: middle;
     }
-
-    th {
+    .preview-table th {
       background: var(--surface-2);
       color: var(--text-muted);
-      font-weight: 600;
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
       white-space: nowrap;
     }
+    .preview-table tr:last-child td { border-bottom: none; }
+    .preview-table th:nth-child(1) { width: 44px; }
+    .preview-table th:nth-child(2) { width: 92px; }
+    .preview-table th:nth-child(4) { width: 140px; }
+    .preview-table th:nth-child(5) { width: 78px; }
+    .preview-table th:nth-child(6) { width: 78px; }
+    .preview-table th:nth-child(7) { width: 82px; }
 
-    tr:last-child td { border-bottom: none; }
+    .row-index { color: var(--text-muted); font-size: 0.78rem; font-variant-numeric: tabular-nums; }
+
+    .cell-input {
+      width: 100%;
+      min-height: 36px;
+      padding: 6px 8px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      font-size: 0.84rem;
+      font-family: inherit;
+      outline: none;
+    }
+    .cell-input:focus { border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-soft); }
+    .cell-nomor { text-align: center; font-variant-numeric: tabular-nums; }
 
     .pill {
       display: inline-block;
-      padding: 2px 8px;
+      padding: 2px 9px;
       border-radius: 999px;
-      font-size: 0.76rem;
-      font-weight: 600;
+      font-size: 0.72rem;
+      font-weight: 700;
     }
-    .pill-ok { background: rgba(22, 163, 74, 0.14); color: var(--success); }
-    .pill-err { background: rgba(220, 38, 38, 0.14); color: var(--danger); }
+    .pill-ok { background: var(--success-soft); color: var(--success); }
+    .pill-err { background: var(--danger-soft); color: var(--danger); }
 
+    /* ============ DAFTAR HAPUS PETA ============ */
+    .search-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .search-row input { flex: 1; }
+    .search-row .count-chip { margin-left: 0; flex: none; }
+
+    .t-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-height: 520px;
+      overflow-y: auto;
+    }
+    .t-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 9px 12px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      background: var(--surface-2);
+    }
+    .t-num {
+      flex: none;
+      min-width: 50px;
+      text-align: center;
+      font-size: 0.74rem;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      color: var(--primary);
+      background: var(--primary-soft);
+      padding: 3px 8px;
+      border-radius: 7px;
+    }
+    .t-info { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.3; }
+    .t-name {
+      font-size: 0.85rem;
+      font-weight: 600;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .t-sub {
+      font-size: 0.71rem;
+      color: var(--text-muted);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .t-empty, .t-more {
+      list-style: none;
+      padding: 14px;
+      text-align: center;
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      border: 1px dashed var(--border);
+      border-radius: var(--radius-sm);
+    }
+
+    /* ============ LOG ============ */
     .log {
       background: var(--surface-2);
       border: 1px solid var(--border);
-      border-radius: 8px;
+      border-radius: var(--radius-sm);
       padding: 12px;
-      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-      font-size: 0.8rem;
-      max-height: 180px;
+      font-family: var(--mono);
+      font-size: 0.78rem;
+      max-height: 190px;
       overflow-y: auto;
       white-space: pre-wrap;
+      word-break: break-word;
       color: var(--text-muted);
     }
 
-    .hidden { display: none; }
+    /* ============ MODAL ============ */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      background: rgba(15, 23, 42, 0.55);
+      display: grid;
+      place-items: center;
+      padding: 16px;
+      backdrop-filter: blur(2px);
+    }
+    .modal {
+      width: 100%;
+      max-width: 430px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 22px 20px 18px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.28);
+    }
+    .modal-icon {
+      width: 42px;
+      height: 42px;
+      border-radius: 50%;
+      background: var(--danger-soft);
+      color: var(--danger);
+      display: grid;
+      place-items: center;
+      font-size: 1.2rem;
+      font-weight: 800;
+      margin-bottom: 12px;
+    }
+    .modal h2 { font-size: 1.05rem; margin: 0 0 12px; font-weight: 700; }
+    .modal-target {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      background: var(--surface-2);
+      margin-bottom: 12px;
+    }
+    .modal-warn {
+      font-size: 0.8rem;
+      line-height: 1.5;
+      color: var(--warning);
+      background: var(--warning-soft);
+      border: 1px solid rgba(245, 158, 11, 0.28);
+      border-radius: var(--radius-sm);
+      padding: 10px 12px;
+      margin: 0 0 16px;
+    }
+    .modal-actions { display: flex; gap: 10px; justify-content: flex-end; }
+    .modal-actions .btn { flex: 1; }
+    @media (min-width: 560px) {
+      .modal-actions .btn { flex: none; min-width: 120px; }
+    }
+
+    /* ============ TOAST ============ */
+    .toast-wrap {
+      position: fixed;
+      left: 50%;
+      bottom: 18px;
+      transform: translateX(-50%);
+      z-index: 200;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      align-items: center;
+      pointer-events: none;
+      width: calc(100% - 32px);
+      max-width: 420px;
+    }
+    .toast {
+      background: #0f172a;
+      color: #fff;
+      padding: 10px 16px;
+      border-radius: 10px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+      text-align: center;
+      opacity: 1;
+      transition: opacity 0.3s ease;
+      max-width: 100%;
+    }
+    .toast.toast-success { background: var(--success); }
+    .toast.toast-error { background: var(--danger); }
+    .toast.is-leaving { opacity: 0; }
+
+    /* ============ RESPONSIF ============ */
+    @media (max-width: 760px) {
+      .container { padding: 16px 12px 48px; }
+      .topbar { flex-direction: column; align-items: stretch; }
+      .topbar-right { justify-content: space-between; }
+      .brand h1 { font-size: 1.18rem; }
+      .brand p { font-size: 0.8rem; }
+      .grid-3 { grid-template-columns: 1fr; }
+      .tabs { display: flex; width: 100%; }
+      .tab { flex: 1; justify-content: center; padding: 9px 10px; }
+      .card { padding: 14px; border-radius: 12px; }
+
+      /* tabel berubah jadi kartu per baris */
+      .table-wrap { border: none; border-radius: 0; overflow: visible; }
+      .preview-table, .preview-table thead, .preview-table tbody, .preview-table tr, .preview-table td {
+        display: block;
+        width: 100%;
+      }
+      .preview-table thead { display: none; }
+      .preview-table tr {
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        background: var(--surface-2);
+        padding: 8px 12px;
+        margin-bottom: 10px;
+      }
+      .preview-table tr:last-child { margin-bottom: 0; }
+      .preview-table td {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 5px 0;
+        border: none;
+        font-size: 0.84rem;
+      }
+      .preview-table td::before {
+        content: attr(data-label);
+        flex: 0 0 72px;
+        font-size: 0.66rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: var(--text-muted);
+      }
+      .preview-table td[data-label="No"]::before { display: none; }
+      .preview-table td[data-label="No"] { padding-bottom: 0; }
+      .preview-table td[data-label="Aksi"]::before { display: none; }
+      .preview-table td[data-label="Aksi"] { justify-content: flex-end; padding-top: 8px; }
+      .preview-table .cell-input { flex: 1; width: auto; }
+
+      .t-list { max-height: 60vh; }
+      .t-row { padding: 9px 10px; gap: 8px; }
+      .t-name { font-size: 0.82rem; }
+      .t-sub { font-size: 0.68rem; }
+      .modal-actions { flex-direction: column-reverse; }
+      .modal-actions .btn { width: 100%; }
+    }
   </style>
 </head>
 <body>
-  <div class="container">
-    <header>
-      <div>
-        <h1>Import Peta My Maps — Terita</h1>
-        <p>Satu alat untuk ambil KML dari link Google Drive/My Maps, rapikan atribut, lalu upload aman ke Firebase.</p>
+  <!-- ============ BOOT ============ -->
+  <div class="gate" id="gateBoot">
+    <div class="gate-card gate-center">
+      <div class="spinner" aria-hidden="true"></div>
+      <p class="gate-muted">Memeriksa sesi…</p>
+    </div>
+  </div>
+
+  <!-- ============ LOGIN ============ -->
+  <div class="gate hidden" id="gateLogin">
+    <form class="gate-card" id="loginForm" novalidate>
+      <div class="gate-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3" y="11" width="18" height="11" rx="2" />
+          <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+        </svg>
       </div>
-      <div class="badge" id="dbStatus">Memeriksa database...</div>
+      <h1>Masuk ke Terita</h1>
+      <p class="gate-sub">Alat import dan hapus peta hanya bisa dibuka setelah login dengan akun Terita yang terdaftar.</p>
+
+      <label for="loginEmail">Email</label>
+      <input type="email" id="loginEmail" name="email" autocomplete="username" inputmode="email" placeholder="nama@email.com" required />
+
+      <label for="loginPassword">Password</label>
+      <input type="password" id="loginPassword" name="password" autocomplete="current-password" placeholder="••••••••" required />
+
+      <div class="form-error hidden" id="loginError" role="alert"></div>
+
+      <div style="margin-top:16px;">
+        <button class="btn btn-primary btn-block" type="submit" id="loginBtn">Masuk</button>
+      </div>
+      <a class="gate-link" href="index.html">Kembali ke halaman utama</a>
+    </form>
+  </div>
+
+  <!-- ============ DITOLAK ============ -->
+  <div class="gate hidden" id="gateDenied">
+    <div class="gate-card gate-center">
+      <div class="gate-icon" aria-hidden="true">!</div>
+      <h1 id="deniedTitle">Tidak punya akses</h1>
+      <p class="gate-sub" id="deniedText"></p>
+      <button class="btn btn-outline btn-block" id="btnDeniedLogout" type="button">Keluar &amp; ganti akun</button>
+    </div>
+  </div>
+
+  <!-- ============ APLIKASI ============ -->
+  <div class="container hidden" id="app">
+    <header class="topbar">
+      <div class="brand">
+        <h1>Import Peta My Maps</h1>
+        <p>Ambil KML dari link Google My Maps atau file lokal, rapikan, lalu simpan aman ke Firebase.</p>
+      </div>
+      <div class="topbar-right">
+        <div class="badge" id="dbStatus">Memeriksa database…</div>
+        <div class="user-chip">
+          <span class="avatar" id="userAvatar" aria-hidden="true">?</span>
+          <span class="user-meta">
+            <span class="user-name" id="userName">—</span>
+            <span class="user-role" id="userRole">—</span>
+          </span>
+          <button class="btn btn-ghost btn-sm" id="btnLogout" type="button">Keluar</button>
+        </div>
+      </div>
     </header>
 
-    <!-- STEP 1: KONFIGURASI & INPUT -->
-    <div class="card">
-      <h2>1. Konfigurasi & Sumber Peta</h2>
-      <div class="grid-3">
-        <div>
-          <label for="inputKdl">KDL Default</label>
-          <select id="inputKdl">
-            <option value="Pemalang">Pemalang</option>
-            <option value="Tegal Timur">Tegal Timur</option>
-            <option value="Tegal Barat">Tegal Barat</option>
-          </select>
+    <nav class="tabs" role="tablist" aria-label="Menu alat">
+      <button class="tab active" id="tabImport" type="button" role="tab" aria-selected="true">Import Peta</button>
+      <button class="tab hidden" id="tabDelete" type="button" role="tab" aria-selected="false">Hapus Peta</button>
+    </nav>
+
+    <!-- ============ TAB IMPORT ============ -->
+    <section id="panelImport">
+      <div class="card">
+        <h2><span class="step">1</span>Konfigurasi &amp; Sumber Peta</h2>
+        <p class="hint">Atur nilai default, lalu tempel link My Maps atau pilih file KML.</p>
+
+        <div class="grid-3">
+          <div>
+            <label for="inputKdl">KDL Default</label>
+            <select id="inputKdl">
+              <option value="Pemalang">Pemalang</option>
+              <option value="Tegal Timur">Tegal Timur</option>
+              <option value="Tegal Barat">Tegal Barat</option>
+            </select>
+          </div>
+          <div>
+            <label for="inputKategori">Kategori Default</label>
+            <select id="inputKategori">
+              <option value="Umum">Umum</option>
+              <option value="Daerah Kelompok">Daerah Kelompok</option>
+              <option value="Kunjungan PW">Kunjungan PW</option>
+            </select>
+          </div>
+          <div>
+            <label for="startNomor">Mulai Nomor Peta (#)</label>
+            <input type="number" id="startNomor" value="1" min="1" />
+          </div>
         </div>
-        <div>
-          <label for="inputKategori">Kategori Default</label>
-          <select id="inputKategori">
-            <option value="Umum">Umum</option>
-            <option value="Daerah Kelompok">Daerah Kelompok</option>
-            <option value="Kunjungan PW">Kunjungan PW</option>
-          </select>
+
+        <label for="linksInput">Tempel Link Google My Maps (pisahkan dengan koma atau baris baru)</label>
+        <textarea id="linksInput" placeholder="https://www.google.com/maps/d/edit?mid=1LgR6LN...&#10;https://www.google.com/maps/d/viewer?mid=17dEkSS..."></textarea>
+
+        <div class="dropzone" id="dropzone" role="button" tabindex="0" aria-label="Pilih atau tarik file KML">
+          Atau klik / tarik banyak file <strong>.kml</strong> ke sini (opsional jika link kena blokir CORS/akses)
+          <input type="file" id="kmlFilesInput" accept=".kml" multiple class="hidden" />
         </div>
-        <div>
-          <label for="startNomor">Mulai Nomor Peta (#)</label>
-          <input type="number" id="startNomor" value="1" min="1" />
+
+        <div class="actions">
+          <button class="btn btn-primary" id="btnFetch" type="button">Ambil &amp; Proses Link</button>
+          <button class="btn btn-outline" id="btnClear" type="button">Bersihkan</button>
         </div>
       </div>
 
-      <label for="linksInput">Tempel Link Google My Maps (pisahkan dengan koma atau baris baru)</label>
-      <textarea id="linksInput" placeholder="https://www.google.com/maps/d/edit?mid=1LgR6LN...&#10;https://www.google.com/maps/d/viewer?mid=17dEkSS..."></textarea>
-
-      <div class="dropzone" id="dropzone">
-        Atau klik / tarik banyak file <strong>.kml</strong> ke sini (opsional jika link kena blokir CORS/akses)
-        <input type="file" id="kmlFilesInput" accept=".kml" multiple class="hidden" />
+      <div class="card hidden" id="previewCard">
+        <h2><span class="step">2</span>Pratinjau &amp; Edit <span class="count-chip" id="previewCount">0 siap</span></h2>
+        <p class="hint">Periksa nomor, nama, dan KDL sebelum masuk database. Semua bisa diedit langsung di sini.</p>
+        <div class="table-wrap">
+          <table class="preview-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Nomor</th>
+                <th>Nama Daerah</th>
+                <th>KDL</th>
+                <th>Titik</th>
+                <th>Status</th>
+                <th>Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="previewBody"></tbody>
+          </table>
+        </div>
+        <div class="actions">
+          <button class="btn btn-success" id="btnUpload" type="button">Upload Semua ke Firebase (Mode Aman)</button>
+        </div>
       </div>
+    </section>
 
-      <div class="actions">
-        <button class="btn-primary" id="btnFetch">Ambil & Proses Link</button>
-        <button class="btn-outline" id="btnClear">Bersihkan</button>
-      </div>
-    </div>
+    <!-- ============ TAB HAPUS ============ -->
+    <section id="panelDelete" class="hidden">
+      <div class="card">
+        <h2>Hapus Peta</h2>
+        <p class="hint">Pilih peta yang ingin dihapus permanen dari database. Seluruh isi peta — koordinat, garis progres, dan riwayat — ikut terhapus.</p>
 
-    <!-- STEP 2: PRATINJAU & EDIT -->
-    <div class="card hidden" id="previewCard">
-      <h2>2. Pratinjau & Edit Sebelum Masuk Firebase (<span id="previewCount">0</span> poligon siap)</h2>
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>#</th>
-              <th>Nomor</th>
-              <th>Nama Daerah</th>
-              <th>KDL</th>
-              <th>Titik Koordinat</th>
-              <th>Status</th>
-              <th>Aksi</th>
-            </tr>
-          </thead>
-          <tbody id="previewBody"></tbody>
-        </table>
-      </div>
-      <div class="actions">
-        <button class="btn-success" id="btnUpload">Upload Semua ke Firebase (Mode Aman)</button>
-      </div>
-    </div>
+        <div class="search-row">
+          <input type="search" id="deleteSearch" placeholder="Cari nomor, nama, KDL, atau pemegang…" autocomplete="off" aria-label="Cari peta" />
+          <span class="count-chip" id="deleteCount">0 peta</span>
+        </div>
 
-    <!-- LOG -->
+        <ul class="t-list" id="deleteList"></ul>
+      </div>
+    </section>
+
+    <!-- ============ LOG ============ -->
     <div class="card">
       <h2>Log Aktivitas</h2>
       <div class="log" id="logBox">Siap digunakan.</div>
     </div>
   </div>
 
-  <script type="module">
-    import { db } from './js/firebase-config.js';
-    import { ref, get, update } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
+  <!-- ============ MODAL KONFIRMASI HAPUS ============ -->
+  <div class="modal-backdrop hidden" id="deleteModal" role="dialog" aria-modal="true" aria-labelledby="deleteModalTitle">
+    <div class="modal">
+      <div class="modal-icon" aria-hidden="true">!</div>
+      <h2 id="deleteModalTitle">Hapus peta ini?</h2>
 
-    const logBox = document.getElementById('logBox');
+      <div class="modal-target">
+        <span class="t-num" id="deleteTargetNum">#</span>
+        <span class="t-info">
+          <span class="t-name" id="deleteTargetName">—</span>
+          <span class="t-sub" id="deleteTargetMeta">—</span>
+        </span>
+      </div>
+
+      <p class="modal-warn">Tindakan ini permanen. Koordinat, garis progres, dan riwayat di dalam peta ini ikut terhapus dan tidak bisa dikembalikan.</p>
+
+      <div class="modal-actions">
+        <button class="btn btn-outline" id="deleteCancel" type="button">Batal</button>
+        <button class="btn btn-danger" id="deleteConfirm" type="button">Hapus permanen</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast-wrap" id="toastWrap" aria-live="polite"></div>
+
+  <script type="module">
+    import { auth, db, SUPER_ADMIN } from './js/firebase-config.js';
+    import {
+      onAuthStateChanged,
+      signInWithEmailAndPassword,
+      signOut,
+      setPersistence,
+      browserLocalPersistence
+    } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+    import { ref, get, update, remove, push } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
+    import {
+      emailToKey,
+      TIPE1_LABELS,
+      TIPE2_LABELS,
+      getInitials,
+      buildActivityEntry
+    } from './js/core.js';
+
+    // === ELEMEN ===
+    const gateBoot = document.getElementById('gateBoot');
+    const gateLogin = document.getElementById('gateLogin');
+    const gateDenied = document.getElementById('gateDenied');
+    const appEl = document.getElementById('app');
+
+    const loginForm = document.getElementById('loginForm');
+    const loginEmail = document.getElementById('loginEmail');
+    const loginPassword = document.getElementById('loginPassword');
+    const loginBtn = document.getElementById('loginBtn');
+    const loginError = document.getElementById('loginError');
+    const deniedTitle = document.getElementById('deniedTitle');
+    const deniedText = document.getElementById('deniedText');
+    const btnDeniedLogout = document.getElementById('btnDeniedLogout');
+
     const dbStatus = document.getElementById('dbStatus');
+    const userAvatar = document.getElementById('userAvatar');
+    const userName = document.getElementById('userName');
+    const userRole = document.getElementById('userRole');
+    const btnLogout = document.getElementById('btnLogout');
+
+    const tabImport = document.getElementById('tabImport');
+    const tabDelete = document.getElementById('tabDelete');
+    const panelImport = document.getElementById('panelImport');
+    const panelDelete = document.getElementById('panelDelete');
+
+    const inputKdl = document.getElementById('inputKdl');
+    const inputKategori = document.getElementById('inputKategori');
     const startNomorInput = document.getElementById('startNomor');
+    const linksInput = document.getElementById('linksInput');
+    const dropzone = document.getElementById('dropzone');
+    const kmlFilesInput = document.getElementById('kmlFilesInput');
+    const btnFetch = document.getElementById('btnFetch');
+    const btnClear = document.getElementById('btnClear');
+
     const previewCard = document.getElementById('previewCard');
     const previewBody = document.getElementById('previewBody');
     const previewCount = document.getElementById('previewCount');
-    const btnFetch = document.getElementById('btnFetch');
     const btnUpload = document.getElementById('btnUpload');
-    const btnClear = document.getElementById('btnClear');
-    const dropzone = document.getElementById('dropzone');
-    const kmlFilesInput = document.getElementById('kmlFilesInput');
 
+    const deleteSearch = document.getElementById('deleteSearch');
+    const deleteCount = document.getElementById('deleteCount');
+    const deleteList = document.getElementById('deleteList');
+
+    const deleteModal = document.getElementById('deleteModal');
+    const deleteTargetNum = document.getElementById('deleteTargetNum');
+    const deleteTargetName = document.getElementById('deleteTargetName');
+    const deleteTargetMeta = document.getElementById('deleteTargetMeta');
+    const deleteCancel = document.getElementById('deleteCancel');
+    const deleteConfirm = document.getElementById('deleteConfirm');
+
+    const logBox = document.getElementById('logBox');
+    const toastWrap = document.getElementById('toastWrap');
+
+    // === STATE ===
+    let session = null;
+    let eventsBound = false;
+    let territories = {};
+    let maxNomor = 0;
     let parsedItems = [];
-    let existingMaxNomor = 0;
+    let activeTab = 'import';
+    let deleteQuery = '';
+    let pendingDelete = null;
+    let startNomorTouched = false;
+
+    // === UTIL ===
+    function esc(v) {
+      return String(v ?? '').replace(/[&<>"']/g, (c) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[c]));
+    }
 
     function log(msg) {
       const time = new Date().toLocaleTimeString('id-ID');
-      logBox.textContent += `[${time}] ${msg}\n`;
+      const prev = logBox.textContent;
+      const sep = prev && !prev.endsWith('\n') ? '\n' : '';
+      logBox.textContent = prev + sep + `[${time}] ${msg}\n`;
       logBox.scrollTop = logBox.scrollHeight;
     }
 
-    // Cek jumlah peta & nomor tertinggi di Firebase saat halaman dibuka
-    async function initDatabaseInfo() {
+    function toast(msg, type = '') {
+      const el = document.createElement('div');
+      el.className = 'toast' + (type ? ` toast-${type}` : '');
+      el.textContent = msg;
+      toastWrap.appendChild(el);
+      setTimeout(() => el.classList.add('is-leaving'), 2600);
+      setTimeout(() => el.remove(), 3050);
+    }
+
+    function showGate(name) {
+      gateBoot.classList.toggle('hidden', name !== 'boot');
+      gateLogin.classList.toggle('hidden', name !== 'login');
+      gateDenied.classList.toggle('hidden', name !== 'denied');
+      appEl.classList.toggle('hidden', name !== 'app');
+    }
+
+    // === LOGIN / SESI ===
+    function pesanLoginError(err) {
+      const code = err?.code || '';
+      if ([
+        'auth/invalid-credential',
+        'auth/wrong-password',
+        'auth/user-not-found',
+        'auth/invalid-login-credentials'
+      ].includes(code)) return 'Email atau password salah.';
+      if (code === 'auth/invalid-email') return 'Format email tidak valid.';
+      if (code === 'auth/too-many-requests') return 'Terlalu banyak percobaan gagal. Tunggu beberapa saat lalu coba lagi.';
+      if (code === 'auth/network-request-failed') return 'Tidak ada koneksi internet.';
+      if (code === 'auth/user-disabled') return 'Akun ini dinonaktifkan.';
+      return err?.message || 'Gagal masuk. Coba lagi.';
+    }
+
+    function showLoginError(msg) {
+      loginError.textContent = msg;
+      loginError.classList.remove('hidden');
+    }
+
+    async function handleLogin(e) {
+      e.preventDefault();
+      loginError.classList.add('hidden');
+
+      const email = loginEmail.value.trim();
+      const password = loginPassword.value;
+      if (!email || !password) {
+        showLoginError('Email dan password wajib diisi.');
+        return;
+      }
+
+      loginBtn.disabled = true;
+      loginBtn.textContent = 'Memeriksa…';
+
       try {
-        const snap = await get(ref(db, 'territories'));
-        if (!snap.exists()) {
-          dbStatus.textContent = 'Terhubung • 0 peta';
-          return;
-        }
-        const data = snap.val();
-        const keys = Object.keys(data);
-        let maxNum = 0;
-        for (const val of Object.values(data)) {
-          const n = parseInt(val?.nomor, 10);
-          if (!isNaN(n) && n > maxNum) maxNum = n;
-        }
-        existingMaxNomor = maxNum;
-        startNomorInput.value = maxNum + 1;
-        dbStatus.textContent = `Terhubung • ${keys.length} peta (Terakhir #${maxNum})`;
-        log(`Database terbaca: ${keys.length} peta. Nomor berikutnya otomatis diset ke #${maxNum + 1}.`);
+        await setPersistence(auth, browserLocalPersistence).catch(() => {});
+        await signInWithEmailAndPassword(auth, email, password);
+        loginPassword.value = '';
+        // onAuthStateChanged yang akan membuka halaman
       } catch (err) {
-        dbStatus.textContent = 'Gagal terhubung ke Firebase';
-        log(`ERROR baca Firebase: ${err.message}`);
+        showLoginError(pesanLoginError(err));
+        loginBtn.disabled = false;
+        loginBtn.textContent = 'Masuk';
       }
     }
 
-    // Ekstrak KML XML menjadi array objek poligon (format field resmi Terita)
+    async function handleLogout() {
+      try {
+        await signOut(auth);
+        toastWrap.innerHTML = '';
+      } catch (err) {
+        toast('Gagal keluar: ' + (err?.message || 'coba lagi'), 'error');
+      }
+    }
+
+    onAuthStateChanged(auth, async (user) => {
+      if (!user) {
+        session = null;
+        loginBtn.disabled = false;
+        loginBtn.textContent = 'Masuk';
+        showGate('login');
+        setTimeout(() => loginEmail.focus(), 60);
+        return;
+      }
+
+      showGate('boot');
+
+      const email = (user.email || '').toLowerCase();
+      const isSuper = email === SUPER_ADMIN;
+
+      let profile = null;
+      try {
+        const snap = await get(ref(db, `users/${emailToKey(email)}`));
+        profile = snap.exists() ? (snap.val() || {}) : null;
+      } catch (err) {
+        deniedTitle.textContent = 'Gagal memeriksa akses';
+        deniedText.textContent = `Profil tidak bisa dibaca dari database (${err?.code || err?.message || 'error'}). Periksa koneksi internet lalu muat ulang halaman ini.`;
+        showGate('denied');
+        return;
+      }
+
+      const roleDaerah = profile?.role_daerah || '';
+      const roleKdl = profile?.role_kdl || '';
+      const canImport = isSuper || Object.prototype.hasOwnProperty.call(TIPE1_LABELS, roleDaerah);
+      const canDelete = isSuper || roleDaerah === 'hamba_daerah' || roleDaerah === 'asisten_hamba_daerah';
+
+      if (!profile && !isSuper) {
+        deniedTitle.textContent = 'Akun belum terdaftar';
+        deniedText.textContent = `Email ${email} belum ada di data anggota Terita. Hubungi Hamba Daerah untuk mendaftarkannya, lalu masuk lagi.`;
+        showGate('denied');
+        return;
+      }
+
+      if (!canImport) {
+        const label = TIPE2_LABELS[roleKdl] || TIPE1_LABELS[roleDaerah] || roleDaerah || 'anggota';
+        deniedTitle.textContent = 'Tidak punya akses';
+        deniedText.textContent = `Alat ini hanya untuk pengguna tingkat daerah. Akun ${email} tercatat sebagai ${label}.`;
+        showGate('denied');
+        return;
+      }
+
+      session = {
+        email,
+        name: profile?.name || email.split('@')[0],
+        roleDaerah,
+        roleKdl,
+        kdl: profile?.kdl || '',
+        isSuper,
+        canImport,
+        canDelete
+      };
+
+      enterApp();
+    });
+
+    function enterApp() {
+      userName.textContent = session.name;
+      userRole.textContent = session.isSuper
+        ? 'Super Admin'
+        : (TIPE1_LABELS[session.roleDaerah] || 'Pengguna daerah');
+      userAvatar.textContent = getInitials(session.name);
+
+      tabDelete.classList.toggle('hidden', !session.canDelete);
+      if (!session.canDelete && activeTab === 'delete') activeTab = 'import';
+
+      showGate('app');
+      bindEvents();
+      setTab(activeTab);
+      loadTerritories();
+    }
+
+    // === TAB ===
+    function setTab(name) {
+      if (name === 'delete' && !session?.canDelete) name = 'import';
+      activeTab = name;
+
+      tabImport.classList.toggle('active', name === 'import');
+      tabDelete.classList.toggle('active', name === 'delete');
+      tabImport.setAttribute('aria-selected', String(name === 'import'));
+      tabDelete.setAttribute('aria-selected', String(name === 'delete'));
+
+      panelImport.classList.toggle('hidden', name !== 'import');
+      panelDelete.classList.toggle('hidden', name !== 'delete');
+
+      if (name === 'delete') renderDeleteList();
+    }
+
+    // === DATABASE ===
+    function refreshStatusBadge() {
+      const count = Object.keys(territories).length;
+      dbStatus.textContent = `Terhubung • ${count} peta (Terakhir #${maxNomor})`;
+      dbStatus.classList.remove('is-error');
+    }
+
+    async function loadTerritories() {
+      try {
+        const snap = await get(ref(db, 'territories'));
+        territories = snap.exists() ? (snap.val() || {}) : {};
+
+        let max = 0;
+        for (const t of Object.values(territories)) {
+          const n = parseInt(t?.nomor, 10);
+          if (!Number.isNaN(n) && n > max) max = n;
+        }
+        maxNomor = max;
+
+        if (!startNomorTouched) startNomorInput.value = String(max + 1);
+        refreshStatusBadge();
+        log(`Database terbaca: ${Object.keys(territories).length} peta. Nomor berikutnya otomatis diset ke #${max + 1}.`);
+        renderDeleteList();
+      } catch (err) {
+        dbStatus.textContent = 'Gagal terhubung';
+        dbStatus.classList.add('is-error');
+        log(`ERROR baca Firebase: ${err?.message || err}`);
+        toast('Gagal membaca database: ' + (err?.message || 'error'), 'error');
+      }
+    }
+
+    // === HAPUS PETA ===
+    function renderDeleteList() {
+      if (!session?.canDelete) return;
+
+      const entries = Object.entries(territories).map(([key, t]) => ({ key, ...(t || {}) }));
+      const q = deleteQuery.trim().toLowerCase();
+
+      const filtered = entries
+        .filter((t) => {
+          if (!q) return true;
+          return [t.nomor, t.nama, t.kdl, t.pemegang]
+            .some((v) => String(v || '').toLowerCase().includes(q));
+        })
+        .sort((a, b) => (parseInt(a.nomor, 10) || 0) - (parseInt(b.nomor, 10) || 0));
+
+      deleteCount.textContent = q
+        ? `${filtered.length} dari ${entries.length} peta`
+        : `${entries.length} peta`;
+
+      if (filtered.length === 0) {
+        deleteList.innerHTML = `<li class="t-empty">${q ? 'Tidak ada peta yang cocok dengan pencarian.' : 'Belum ada peta di database.'}</li>`;
+        return;
+      }
+
+      const LIMIT = 60;
+      const shown = filtered.slice(0, LIMIT);
+
+      const rows = shown.map((t) => {
+        const lines = t.progress_lines ? Object.keys(t.progress_lines).length : 0;
+        const meta = [t.kdl || 'Tanpa KDL'];
+        meta.push(t.pemegang ? `Pemegang: ${t.pemegang}` : 'Kosong');
+        if (lines > 0) meta.push(`${lines} garis`);
+
+        return `
+          <li class="t-row">
+            <span class="t-num">#${esc(t.nomor || '-')}</span>
+            <span class="t-info">
+              <span class="t-name">${esc(t.nama || '(tanpa nama)')}</span>
+              <span class="t-sub">${esc(meta.join(' · '))}</span>
+            </span>
+            <button class="btn btn-danger-ghost btn-sm" type="button" data-del="${esc(t.key)}">Hapus</button>
+          </li>`;
+      }).join('');
+
+      deleteList.innerHTML = rows + (filtered.length > LIMIT
+        ? `<li class="t-more">Menampilkan ${LIMIT} dari ${filtered.length} peta. Persempit pencarian untuk melihat sisanya.</li>`
+        : '');
+    }
+
+    function openDeleteModal(key) {
+      const t = territories[key];
+      if (!t) return;
+
+      pendingDelete = { key, ...t };
+      deleteTargetNum.textContent = `#${t.nomor || '-'}`;
+      deleteTargetName.textContent = t.nama || '(tanpa nama)';
+      deleteTargetMeta.textContent = [t.kdl || 'Tanpa KDL', t.pemegang ? `Pemegang: ${t.pemegang}` : 'Kosong'].join(' · ');
+      deleteConfirm.disabled = false;
+      deleteConfirm.textContent = 'Hapus permanen';
+      deleteModal.classList.remove('hidden');
+      deleteCancel.focus();
+    }
+
+    function closeDeleteModal() {
+      if (deleteConfirm.disabled) return; // sedang menghapus, jangan ditutup
+      deleteModal.classList.add('hidden');
+      pendingDelete = null;
+    }
+
+    function recordDelete(rec) {
+      try {
+        const entry = buildActivityEntry({
+          actorName: session?.name || 'Pengguna',
+          actorEmail: session?.email || '',
+          action: 'Hapus Peta',
+          territory: { id: rec.key, nomor: rec.nomor || '', nama: rec.nama || '' },
+          detail: [rec.kdl || 'Tanpa KDL', rec.pemegang ? `Pemegang: ${rec.pemegang}` : '']
+            .filter(Boolean)
+            .join(' · ')
+        });
+        return push(ref(db, 'audit_logs'), entry).catch(() => {});
+      } catch (_) {
+        return Promise.resolve();
+      }
+    }
+
+    async function confirmDelete() {
+      if (!pendingDelete) return;
+
+      const rec = pendingDelete;
+      deleteConfirm.disabled = true;
+      deleteConfirm.textContent = 'Menghapus…';
+
+      try {
+        await remove(ref(db, `territories/${rec.key}`));
+        delete territories[rec.key];
+        pendingDelete = null;
+        deleteModal.classList.add('hidden');
+
+        refreshStatusBadge();
+        renderDeleteList();
+        log(`Peta #${rec.nomor || '-'} ${rec.nama || ''} dihapus.`);
+        toast(`Peta #${rec.nomor || '-'} dihapus.`, 'success');
+        recordDelete(rec);
+      } catch (err) {
+        deleteConfirm.disabled = false;
+        deleteConfirm.textContent = 'Hapus permanen';
+        log(`ERROR hapus peta #${rec.nomor || '-'}: ${err?.message || err}`);
+        toast(`Gagal menghapus: ${err?.message || 'coba lagi'}`, 'error');
+      }
+    }
+
+    // === IMPORT: PARSER & UPLOAD ===
     function parseKmlText(xmlText, sourceUrl = '', fallbackName = 'Daerah Baru') {
       const parser = new DOMParser();
       const xml = parser.parseFromString(xmlText, 'text/xml');
@@ -398,40 +1286,31 @@
           if (parts.length >= 2) {
             const lng = parseFloat(parts[0]);
             const lat = parseFloat(parts[1]);
-            if (!isNaN(lat) && !isNaN(lng)) {
-              koordinat.push([lat, lng]);
-            }
+            if (!isNaN(lat) && !isNaN(lng)) koordinat.push([lat, lng]);
           }
         }
-
         if (koordinat.length === 0) continue;
 
         results.push({
           nama: (nameNode?.textContent || fallbackName).trim(),
           koordinat,
           mymaps_url: sourceUrl,
-          kdl: document.getElementById('inputKdl').value,
-          kategori: document.getElementById('inputKategori').value,
+          kdl: inputKdl.value,
+          kategori: inputKategori.value,
           valid: true
         });
       }
       return results;
     }
 
-    // Download KML lewat endpoint forcekml=1 dengan fallback CORS proxy
     async function fetchKmlByMid(mid) {
       const directUrl = `https://www.google.com/maps/d/kml?forcekml=1&mid=${mid}`;
       const proxyUrl = `https://api.allorigins.win/raw?url=${encodeURIComponent(directUrl)}`;
-
-      try {
-        const res = await fetch(proxyUrl);
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const text = await res.text();
-        if (!text.includes('<kml')) throw new Error('Isi bukan KML (mungkin akses link belum publik)');
-        return text;
-      } catch (e) {
-        throw e;
-      }
+      const res = await fetch(proxyUrl);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const text = await res.text();
+      if (!text.includes('<kml')) throw new Error('Isi bukan KML (mungkin akses link belum publik)');
+      return text;
     }
 
     function assignNumbersAndRender() {
@@ -445,28 +1324,27 @@
 
         const tr = document.createElement('tr');
         tr.innerHTML = `
-          <td>${idx + 1}</td>
-          <td style="width:90px;"><input type="text" data-idx="${idx}" data-field="nomor" value="${item.nomor}" style="padding:6px 8px;"></td>
-          <td><input type="text" data-idx="${idx}" data-field="nama" value="${item.nama.replace(/"/g, '&quot;')}" style="padding:6px 8px;"></td>
-          <td style="width:140px;">
-            <select data-idx="${idx}" data-field="kdl" style="padding:6px 8px;">
+          <td data-label="No"><span class="row-index">${idx + 1}</span></td>
+          <td data-label="Nomor"><input class="cell-input cell-nomor" type="text" data-idx="${idx}" data-field="nomor" value="${esc(item.nomor)}"></td>
+          <td data-label="Nama"><input class="cell-input" type="text" data-idx="${idx}" data-field="nama" value="${esc(item.nama)}"></td>
+          <td data-label="KDL">
+            <select class="cell-input" data-idx="${idx}" data-field="kdl">
               <option value="Pemalang" ${item.kdl === 'Pemalang' ? 'selected' : ''}>Pemalang</option>
               <option value="Tegal Timur" ${item.kdl === 'Tegal Timur' ? 'selected' : ''}>Tegal Timur</option>
               <option value="Tegal Barat" ${item.kdl === 'Tegal Barat' ? 'selected' : ''}>Tegal Barat</option>
             </select>
           </td>
-          <td>${item.koordinat.length} titik</td>
-          <td><span class="pill ${item.valid ? 'pill-ok' : 'pill-err'}">${item.valid ? 'Siap' : 'Invalid'}</span></td>
-          <td><button class="btn-outline" data-remove="${idx}" style="padding:4px 8px;font-size:0.78rem;">Hapus</button></td>
+          <td data-label="Titik">${item.koordinat.length} titik</td>
+          <td data-label="Status"><span class="pill ${item.valid ? 'pill-ok' : 'pill-err'}">${item.valid ? 'Siap' : 'Invalid'}</span></td>
+          <td data-label="Aksi"><button class="btn btn-outline btn-sm" type="button" data-remove="${idx}">Hapus</button></td>
         `;
         previewBody.appendChild(tr);
       });
 
-      previewCount.textContent = validCount;
+      previewCount.textContent = `${validCount} siap`;
       previewCard.classList.toggle('hidden', parsedItems.length === 0);
 
-      // Sinkron perubahan inline edit
-      previewBody.querySelectorAll('input, select').forEach(el => {
+      previewBody.querySelectorAll('input, select').forEach((el) => {
         el.addEventListener('change', (e) => {
           const idx = e.target.dataset.idx;
           const field = e.target.dataset.field;
@@ -474,7 +1352,7 @@
         });
       });
 
-      previewBody.querySelectorAll('[data-remove]').forEach(btn => {
+      previewBody.querySelectorAll('[data-remove]').forEach((btn) => {
         btn.addEventListener('click', (e) => {
           const idx = parseInt(e.target.dataset.remove, 10);
           parsedItems.splice(idx, 1);
@@ -483,14 +1361,16 @@
       });
     }
 
-    // Proses banyak link My Maps
-    btnFetch.addEventListener('click', async () => {
-      const raw = document.getElementById('linksInput').value.trim();
-      if (!raw) return alert('Masukkan minimal satu link Google My Maps!');
+    async function handleFetchLinks() {
+      const raw = linksInput.value.trim();
+      if (!raw) {
+        toast('Masukkan minimal satu link Google My Maps.', 'error');
+        return;
+      }
 
-      const tokens = raw.split(/[\n,]+/).map(s => s.trim()).filter(Boolean);
+      const tokens = raw.split(/[\n,]+/).map((s) => s.trim()).filter(Boolean);
       btnFetch.disabled = true;
-      log(`Memproses ${tokens.length} link...`);
+      log(`Memproses ${tokens.length} link…`);
 
       for (let i = 0; i < tokens.length; i++) {
         const url = tokens[i];
@@ -512,21 +1392,11 @@
 
       btnFetch.disabled = false;
       assignNumbersAndRender();
-    });
-
-    // Drag & drop / pilih file .kml manual
-    dropzone.addEventListener('click', () => kmlFilesInput.click());
-    dropzone.addEventListener('dragover', (e) => { e.preventDefault(); dropzone.style.borderColor = 'var(--primary)'; });
-    dropzone.addEventListener('dragleave', () => { dropzone.style.borderColor = 'var(--border)'; });
-    dropzone.addEventListener('drop', (e) => {
-      e.preventDefault();
-      dropzone.style.borderColor = 'var(--border)';
-      handleKmlFiles(e.dataTransfer.files);
-    });
-    kmlFilesInput.addEventListener('change', (e) => handleKmlFiles(e.target.files));
+    }
 
     async function handleKmlFiles(files) {
-      for (const file of files) {
+      const list = Array.from(files || []);
+      for (const file of list) {
         if (!file.name.toLowerCase().endsWith('.kml')) continue;
         const text = await file.text();
         const items = parseKmlText(text, '', file.name.replace(/\.kml$/i, ''));
@@ -536,12 +1406,20 @@
       assignNumbersAndRender();
     }
 
-    // Upload ke Firebase pakai update() dengan skema resmi Terita
-    btnUpload.addEventListener('click', async () => {
-      const validItems = parsedItems.filter(it => it.valid && it.koordinat.length > 0);
-      if (validItems.length === 0) return alert('Tidak ada data valid untuk di-upload.');
+    function handleClear() {
+      linksInput.value = '';
+      parsedItems = [];
+      assignNumbersAndRender();
+      log('Daftar input & pratinjau dibersihkan.');
+    }
 
-      if (!confirm(`Tambahkan ${validItems.length} peta baru ke database Terita? Data lama tidak akan tertimpa.`)) return;
+    async function handleUpload() {
+      const validItems = parsedItems.filter((it) => it.valid && it.koordinat.length > 0);
+      if (validItems.length === 0) {
+        toast('Tidak ada data valid untuk di-upload.', 'error');
+        return;
+      }
+      if (!window.confirm(`Tambahkan ${validItems.length} peta baru ke database Terita? Data lama tidak akan tertimpa.`)) return;
 
       btnUpload.disabled = true;
       const updates = {};
@@ -570,24 +1448,84 @@
       try {
         await update(ref(db), updates);
         log(`BERHASIL! ${validItems.length} peta baru sudah masuk ke Terita (lengkap dengan id, nomor, kdl, dan koordinat).`);
+        toast(`${validItems.length} peta berhasil ditambahkan.`, 'success');
         parsedItems = [];
+        startNomorTouched = false;
         assignNumbersAndRender();
-        await initDatabaseInfo();
+        await loadTerritories();
       } catch (err) {
         log(`ERROR Upload Firebase: ${err.message}`);
+        toast(`Gagal upload: ${err.message}`, 'error');
       } finally {
         btnUpload.disabled = false;
       }
-    });
+    }
 
-    btnClear.addEventListener('click', () => {
-      document.getElementById('linksInput').value = '';
-      parsedItems = [];
-      assignNumbersAndRender();
-      log('Daftar input & pratinjau dibersihkan.');
-    });
+    // === EVENT ===
+    function bindEvents() {
+      if (eventsBound) return;
+      eventsBound = true;
 
-    initDatabaseInfo();
+      loginForm.addEventListener('submit', handleLogin);
+      btnLogout.addEventListener('click', handleLogout);
+      btnDeniedLogout.addEventListener('click', handleLogout);
+
+      tabImport.addEventListener('click', () => setTab('import'));
+      tabDelete.addEventListener('click', () => setTab('delete'));
+
+      startNomorInput.addEventListener('input', () => { startNomorTouched = true; });
+
+      btnFetch.addEventListener('click', handleFetchLinks);
+      btnClear.addEventListener('click', handleClear);
+
+      dropzone.addEventListener('click', (e) => {
+        if (e.target === kmlFilesInput) return;
+        kmlFilesInput.click();
+      });
+      dropzone.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          kmlFilesInput.click();
+        }
+      });
+      kmlFilesInput.addEventListener('click', (e) => e.stopPropagation());
+      dropzone.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        dropzone.classList.add('is-dragover');
+      });
+      dropzone.addEventListener('dragleave', () => dropzone.classList.remove('is-dragover'));
+      dropzone.addEventListener('drop', (e) => {
+        e.preventDefault();
+        dropzone.classList.remove('is-dragover');
+        handleKmlFiles(e.dataTransfer.files);
+      });
+      kmlFilesInput.addEventListener('change', (e) => {
+        handleKmlFiles(e.target.files);
+        e.target.value = '';
+      });
+
+      btnUpload.addEventListener('click', handleUpload);
+
+      deleteSearch.addEventListener('input', () => {
+        deleteQuery = deleteSearch.value;
+        renderDeleteList();
+      });
+      deleteList.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-del]');
+        if (btn) openDeleteModal(btn.dataset.del);
+      });
+      deleteCancel.addEventListener('click', closeDeleteModal);
+      deleteModal.addEventListener('click', (e) => {
+        if (e.target === deleteModal) closeDeleteModal();
+      });
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && !deleteModal.classList.contains('hidden')) closeDeleteModal();
+      });
+      deleteConfirm.addEventListener('click', confirmDelete);
+    }
+
+    // Form login harus sudah aktif sebelum sesi ada
+    bindEvents();
   </script>
 </body>
 </html>
