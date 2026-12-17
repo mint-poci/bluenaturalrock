@@ -13,3 +13,6 @@ _backup_v1/
 .DS_Store
 Thumbs.db
 *.log
+
+# Catatan kerja asisten (bukan bagian aplikasi)
+.workbuddy-ai/
