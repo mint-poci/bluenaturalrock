@@ -1,0 +1,593 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Import Peta My Maps — Terita</title>
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --surface: #ffffff;
+      --surface-2: #f8fafc;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --text-muted: #64748b;
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --success: #16a34a;
+      --warning: #d97706;
+      --danger: #dc2626;
+      --radius: 12px;
+      --shadow: 0 4px 20px rgba(15, 23, 42, 0.06);
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0b1120;
+        --surface: #111827;
+        --surface-2: #1e293b;
+        --border: #334155;
+        --text: #f1f5f9;
+        --text-muted: #94a3b8;
+        --primary: #3b82f6;
+        --primary-hover: #2563eb;
+        --shadow: 0 4px 24px rgba(0, 0, 0, 0.35);
+      }
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      padding: 24px 16px 60px;
+    }
+
+    .container {
+      max-width: 980px;
+      margin: 0 auto;
+    }
+
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+
+    header h1 {
+      font-size: 1.4rem;
+      margin: 0;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    header p {
+      margin: 2px 0 0;
+      font-size: 0.9rem;
+      color: var(--text-muted);
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+      box-shadow: var(--shadow);
+      margin-bottom: 16px;
+    }
+
+    .card h2 {
+      font-size: 1rem;
+      margin: 0 0 12px;
+      font-weight: 600;
+    }
+
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+
+    label {
+      display: block;
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      margin-bottom: 5px;
+    }
+
+    select, input[type="number"], input[type="text"], textarea {
+      width: 100%;
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 0.9rem;
+      font-family: inherit;
+      outline: none;
+      transition: border-color 0.15s;
+    }
+
+    select:focus, input:focus, textarea:focus {
+      border-color: var(--primary);
+    }
+
+    textarea {
+      min-height: 115px;
+      resize: vertical;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.84rem;
+    }
+
+    .dropzone {
+      margin-top: 10px;
+      border: 1.5px dashed var(--border);
+      border-radius: 8px;
+      padding: 14px;
+      text-align: center;
+      font-size: 0.85rem;
+      color: var(--text-muted);
+      background: var(--surface-2);
+      cursor: pointer;
+    }
+
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 14px;
+    }
+
+    button {
+      border: none;
+      border-radius: 8px;
+      padding: 10px 16px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+
+    .btn-primary {
+      background: var(--primary);
+      color: #fff;
+    }
+    .btn-primary:hover:not(:disabled) { background: var(--primary-hover); }
+
+    .btn-success {
+      background: var(--success);
+      color: #fff;
+    }
+    .btn-success:hover:not(:disabled) { filter: brightness(0.92); }
+
+    .btn-outline {
+      background: transparent;
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+    .btn-outline:hover:not(:disabled) { background: var(--surface-2); }
+
+    button:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.86rem;
+    }
+
+    th, td {
+      padding: 10px 12px;
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+      vertical-align: middle;
+    }
+
+    th {
+      background: var(--surface-2);
+      color: var(--text-muted);
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    tr:last-child td { border-bottom: none; }
+
+    .pill {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.76rem;
+      font-weight: 600;
+    }
+    .pill-ok { background: rgba(22, 163, 74, 0.14); color: var(--success); }
+    .pill-err { background: rgba(220, 38, 38, 0.14); color: var(--danger); }
+
+    .log {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.8rem;
+      max-height: 180px;
+      overflow-y: auto;
+      white-space: pre-wrap;
+      color: var(--text-muted);
+    }
+
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>Import Peta My Maps — Terita</h1>
+        <p>Satu alat untuk ambil KML dari link Google Drive/My Maps, rapikan atribut, lalu upload aman ke Firebase.</p>
+      </div>
+      <div class="badge" id="dbStatus">Memeriksa database...</div>
+    </header>
+
+    <!-- STEP 1: KONFIGURASI & INPUT -->
+    <div class="card">
+      <h2>1. Konfigurasi & Sumber Peta</h2>
+      <div class="grid-3">
+        <div>
+          <label for="inputKdl">KDL Default</label>
+          <select id="inputKdl">
+            <option value="Pemalang">Pemalang</option>
+            <option value="Tegal Timur">Tegal Timur</option>
+            <option value="Tegal Barat">Tegal Barat</option>
+          </select>
+        </div>
+        <div>
+          <label for="inputKategori">Kategori Default</label>
+          <select id="inputKategori">
+            <option value="Umum">Umum</option>
+            <option value="Daerah Kelompok">Daerah Kelompok</option>
+            <option value="Kunjungan PW">Kunjungan PW</option>
+          </select>
+        </div>
+        <div>
+          <label for="startNomor">Mulai Nomor Peta (#)</label>
+          <input type="number" id="startNomor" value="1" min="1" />
+        </div>
+      </div>
+
+      <label for="linksInput">Tempel Link Google My Maps (pisahkan dengan koma atau baris baru)</label>
+      <textarea id="linksInput" placeholder="https://www.google.com/maps/d/edit?mid=1LgR6LN...&#10;https://www.google.com/maps/d/viewer?mid=17dEkSS..."></textarea>
+
+      <div class="dropzone" id="dropzone">
+        Atau klik / tarik banyak file <strong>.kml</strong> ke sini (opsional jika link kena blokir CORS/akses)
+        <input type="file" id="kmlFilesInput" accept=".kml" multiple class="hidden" />
+      </div>
+
+      <div class="actions">
+        <button class="btn-primary" id="btnFetch">Ambil & Proses Link</button>
+        <button class="btn-outline" id="btnClear">Bersihkan</button>
+      </div>
+    </div>
+
+    <!-- STEP 2: PRATINJAU & EDIT -->
+    <div class="card hidden" id="previewCard">
+      <h2>2. Pratinjau & Edit Sebelum Masuk Firebase (<span id="previewCount">0</span> poligon siap)</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Nomor</th>
+              <th>Nama Daerah</th>
+              <th>KDL</th>
+              <th>Titik Koordinat</th>
+              <th>Status</th>
+              <th>Aksi</th>
+            </tr>
+          </thead>
+          <tbody id="previewBody"></tbody>
+        </table>
+      </div>
+      <div class="actions">
+        <button class="btn-success" id="btnUpload">Upload Semua ke Firebase (Mode Aman)</button>
+      </div>
+    </div>
+
+    <!-- LOG -->
+    <div class="card">
+      <h2>Log Aktivitas</h2>
+      <div class="log" id="logBox">Siap digunakan.</div>
+    </div>
+  </div>
+
+  <script type="module">
+    import { db } from './js/firebase-config.js';
+    import { ref, get, update } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
+
+    const logBox = document.getElementById('logBox');
+    const dbStatus = document.getElementById('dbStatus');
+    const startNomorInput = document.getElementById('startNomor');
+    const previewCard = document.getElementById('previewCard');
+    const previewBody = document.getElementById('previewBody');
+    const previewCount = document.getElementById('previewCount');
+    const btnFetch = document.getElementById('btnFetch');
+    const btnUpload = document.getElementById('btnUpload');
+    const btnClear = document.getElementById('btnClear');
+    const dropzone = document.getElementById('dropzone');
+    const kmlFilesInput = document.getElementById('kmlFilesInput');
+
+    let parsedItems = [];
+    let existingMaxNomor = 0;
+
+    function log(msg) {
+      const time = new Date().toLocaleTimeString('id-ID');
+      logBox.textContent += `[${time}] ${msg}\n`;
+      logBox.scrollTop = logBox.scrollHeight;
+    }
+
+    // Cek jumlah peta & nomor tertinggi di Firebase saat halaman dibuka
+    async function initDatabaseInfo() {
+      try {
+        const snap = await get(ref(db, 'territories'));
+        if (!snap.exists()) {
+          dbStatus.textContent = 'Terhubung • 0 peta';
+          return;
+        }
+        const data = snap.val();
+        const keys = Object.keys(data);
+        let maxNum = 0;
+        for (const val of Object.values(data)) {
+          const n = parseInt(val?.nomor, 10);
+          if (!isNaN(n) && n > maxNum) maxNum = n;
+        }
+        existingMaxNomor = maxNum;
+        startNomorInput.value = maxNum + 1;
+        dbStatus.textContent = `Terhubung • ${keys.length} peta (Terakhir #${maxNum})`;
+        log(`Database terbaca: ${keys.length} peta. Nomor berikutnya otomatis diset ke #${maxNum + 1}.`);
+      } catch (err) {
+        dbStatus.textContent = 'Gagal terhubung ke Firebase';
+        log(`ERROR baca Firebase: ${err.message}`);
+      }
+    }
+
+    // Ekstrak KML XML menjadi array objek poligon (format field resmi Terita)
+    function parseKmlText(xmlText, sourceUrl = '', fallbackName = 'Daerah Baru') {
+      const parser = new DOMParser();
+      const xml = parser.parseFromString(xmlText, 'text/xml');
+      const placemarks = xml.getElementsByTagName('Placemark');
+      const results = [];
+
+      for (let i = 0; i < placemarks.length; i++) {
+        const pm = placemarks[i];
+        const nameNode = pm.getElementsByTagName('name')[0];
+        const coordsNode = pm.getElementsByTagName('coordinates')[0];
+        if (!coordsNode || !coordsNode.textContent.trim()) continue;
+
+        const pairs = coordsNode.textContent.trim().split(/\s+/);
+        const koordinat = [];
+        for (const pair of pairs) {
+          const parts = pair.split(',');
+          if (parts.length >= 2) {
+            const lng = parseFloat(parts[0]);
+            const lat = parseFloat(parts[1]);
+            if (!isNaN(lat) && !isNaN(lng)) {
+              koordinat.push([lat, lng]);
+            }
+          }
+        }
+
+        if (koordinat.length === 0) continue;
+
+        results.push({
+          nama: (nameNode?.textContent || fallbackName).trim(),
+          koordinat,
+          mymaps_url: sourceUrl,
+          kdl: document.getElementById('inputKdl').value,
+          kategori: document.getElementById('inputKategori').value,
+          valid: true
+        });
+      }
+      return results;
+    }
+
+    // Download KML lewat endpoint forcekml=1 dengan fallback CORS proxy
+    async function fetchKmlByMid(mid) {
+      const directUrl = `https://www.google.com/maps/d/kml?forcekml=1&mid=${mid}`;
+      const proxyUrl = `https://api.allorigins.win/raw?url=${encodeURIComponent(directUrl)}`;
+
+      try {
+        const res = await fetch(proxyUrl);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const text = await res.text();
+        if (!text.includes('<kml')) throw new Error('Isi bukan KML (mungkin akses link belum publik)');
+        return text;
+      } catch (e) {
+        throw e;
+      }
+    }
+
+    function assignNumbersAndRender() {
+      const startNum = parseInt(startNomorInput.value, 10) || 1;
+      previewBody.innerHTML = '';
+      let validCount = 0;
+
+      parsedItems.forEach((item, idx) => {
+        if (!item.nomor) item.nomor = String(startNum + idx);
+        if (item.valid) validCount++;
+
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td>${idx + 1}</td>
+          <td style="width:90px;"><input type="text" data-idx="${idx}" data-field="nomor" value="${item.nomor}" style="padding:6px 8px;"></td>
+          <td><input type="text" data-idx="${idx}" data-field="nama" value="${item.nama.replace(/"/g, '&quot;')}" style="padding:6px 8px;"></td>
+          <td style="width:140px;">
+            <select data-idx="${idx}" data-field="kdl" style="padding:6px 8px;">
+              <option value="Pemalang" ${item.kdl === 'Pemalang' ? 'selected' : ''}>Pemalang</option>
+              <option value="Tegal Timur" ${item.kdl === 'Tegal Timur' ? 'selected' : ''}>Tegal Timur</option>
+              <option value="Tegal Barat" ${item.kdl === 'Tegal Barat' ? 'selected' : ''}>Tegal Barat</option>
+            </select>
+          </td>
+          <td>${item.koordinat.length} titik</td>
+          <td><span class="pill ${item.valid ? 'pill-ok' : 'pill-err'}">${item.valid ? 'Siap' : 'Invalid'}</span></td>
+          <td><button class="btn-outline" data-remove="${idx}" style="padding:4px 8px;font-size:0.78rem;">Hapus</button></td>
+        `;
+        previewBody.appendChild(tr);
+      });
+
+      previewCount.textContent = validCount;
+      previewCard.classList.toggle('hidden', parsedItems.length === 0);
+
+      // Sinkron perubahan inline edit
+      previewBody.querySelectorAll('input, select').forEach(el => {
+        el.addEventListener('change', (e) => {
+          const idx = e.target.dataset.idx;
+          const field = e.target.dataset.field;
+          parsedItems[idx][field] = e.target.value;
+        });
+      });
+
+      previewBody.querySelectorAll('[data-remove]').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          const idx = parseInt(e.target.dataset.remove, 10);
+          parsedItems.splice(idx, 1);
+          assignNumbersAndRender();
+        });
+      });
+    }
+
+    // Proses banyak link My Maps
+    btnFetch.addEventListener('click', async () => {
+      const raw = document.getElementById('linksInput').value.trim();
+      if (!raw) return alert('Masukkan minimal satu link Google My Maps!');
+
+      const tokens = raw.split(/[\n,]+/).map(s => s.trim()).filter(Boolean);
+      btnFetch.disabled = true;
+      log(`Memproses ${tokens.length} link...`);
+
+      for (let i = 0; i < tokens.length; i++) {
+        const url = tokens[i];
+        const match = url.match(/mid=([^&\s]+)/);
+        if (!match) {
+          log(`[${i + 1}/${tokens.length}] Dilewati (tidak ada parameter mid=): ${url}`);
+          continue;
+        }
+        const mid = match[1];
+        try {
+          const xmlText = await fetchKmlByMid(mid);
+          const items = parseKmlText(xmlText, url, `Peta ${mid.slice(0, 6)}`);
+          parsedItems.push(...items);
+          log(`[${i + 1}/${tokens.length}] OK (${mid}) -> ${items.length} poligon ditemukan.`);
+        } catch (err) {
+          log(`[${i + 1}/${tokens.length}] GAGAL (${mid}): ${err.message}`);
+        }
+      }
+
+      btnFetch.disabled = false;
+      assignNumbersAndRender();
+    });
+
+    // Drag & drop / pilih file .kml manual
+    dropzone.addEventListener('click', () => kmlFilesInput.click());
+    dropzone.addEventListener('dragover', (e) => { e.preventDefault(); dropzone.style.borderColor = 'var(--primary)'; });
+    dropzone.addEventListener('dragleave', () => { dropzone.style.borderColor = 'var(--border)'; });
+    dropzone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dropzone.style.borderColor = 'var(--border)';
+      handleKmlFiles(e.dataTransfer.files);
+    });
+    kmlFilesInput.addEventListener('change', (e) => handleKmlFiles(e.target.files));
+
+    async function handleKmlFiles(files) {
+      for (const file of files) {
+        if (!file.name.toLowerCase().endsWith('.kml')) continue;
+        const text = await file.text();
+        const items = parseKmlText(text, '', file.name.replace(/\.kml$/i, ''));
+        parsedItems.push(...items);
+        log(`File lokal "${file.name}" -> ${items.length} poligon ditambahkan.`);
+      }
+      assignNumbersAndRender();
+    }
+
+    // Upload ke Firebase pakai update() dengan skema resmi Terita
+    btnUpload.addEventListener('click', async () => {
+      const validItems = parsedItems.filter(it => it.valid && it.koordinat.length > 0);
+      if (validItems.length === 0) return alert('Tidak ada data valid untuk di-upload.');
+
+      if (!confirm(`Tambahkan ${validItems.length} peta baru ke database Terita? Data lama tidak akan tertimpa.`)) return;
+
+      btnUpload.disabled = true;
+      const updates = {};
+      const timestamp = Date.now();
+
+      validItems.forEach((item, idx) => {
+        const key = `peta_${timestamp}_${idx + 1}`;
+        updates[`territories/${key}`] = {
+          id: key,
+          nomor: String(item.nomor).trim(),
+          nama: String(item.nama).trim(),
+          kdl: item.kdl,
+          kategori: item.kategori,
+          koordinat: item.koordinat,
+          mymaps_url: item.mymaps_url || '',
+          status: 'Kosong',
+          sudah_dicetak: false,
+          pemegang: '',
+          tanggal_mulai: '',
+          catatan: '',
+          daerah_kelompok: item.kategori === 'Daerah Kelompok',
+          kunjungan_pw: item.kategori === 'Kunjungan PW'
+        };
+      });
+
+      try {
+        await update(ref(db), updates);
+        log(`BERHASIL! ${validItems.length} peta baru sudah masuk ke Terita (lengkap dengan id, nomor, kdl, dan koordinat).`);
+        parsedItems = [];
+        assignNumbersAndRender();
+        await initDatabaseInfo();
+      } catch (err) {
+        log(`ERROR Upload Firebase: ${err.message}`);
+      } finally {
+        btnUpload.disabled = false;
+      }
+    });
+
+    btnClear.addEventListener('click', () => {
+      document.getElementById('linksInput').value = '';
+      parsedItems = [];
+      assignNumbersAndRender();
+      log('Daftar input & pratinjau dibersihkan.');
+    });
+
+    initDatabaseInfo();
+  </script>
+</body>
+</html>

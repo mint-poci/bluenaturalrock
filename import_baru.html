@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <title>Import Daerah Baru - Terita</title>
+</head>
+<body style="font-family: sans-serif; padding: 20px;">
+  <h2>Import Daerah Baru ke Firebase (Mode Update)</h2>
+  <input type="file" id="jsonFile" accept=".json">
+  <button id="btnUpload" style="margin-left: 10px; padding: 6px 14px;">Mulai Update ke Firebase</button>
+  <pre id="log" style="background: #f4f4f4; padding: 12px; margin-top: 15px;"></pre>
+
+  <script type="module">
+    import { db } from './js/firebase-config.js';
+    import { ref, update } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
+
+    const logEl = document.getElementById('log');
+    const log = (msg) => { logEl.textContent += msg + '\n'; };
+
+    document.getElementById('btnUpload').addEventListener('click', async () => {
+      const fileInput = document.getElementById('jsonFile');
+      if (!fileInput.files.length) return alert('Pilih file daerah_baru.json dulu!');
+
+      log('Membaca file JSON...');
+      try {
+        const text = await fileInput.files[0].text();
+        const dataArray = JSON.parse(text);
+        const updates = {};
+
+        dataArray.forEach((item, idx) => {
+          const key = `peta_baru_${Date.now()}_${idx + 1}`;
+          updates[`territories/${key}`] = {
+            nama: item.nama || `Daerah Baru ${idx + 1}`,
+            kdl: item.kdl || "Belum Ditentukan",
+            coordinates: item.coordinates,
+            sumber_file: item.sumber_file || ""
+          };
+        });
+
+        await update(ref(db), updates);
+        log(`BERHASIL! ${dataArray.length} poligon baru ditambahkan tanpa menghapus data lama.`);
+      } catch (err) {
+        log(`ERROR: ${err.message}`);
+        console.error(err);
+      }
+    });
+  </script>
+</body>
+</html>
