@@ -425,9 +425,10 @@
     .preview-table th:nth-child(1) { width: 44px; }
     .preview-table th:nth-child(2) { width: 92px; }
     .preview-table th:nth-child(4) { width: 140px; }
-    .preview-table th:nth-child(5) { width: 78px; }
+    .preview-table th:nth-child(5) { width: 210px; }
     .preview-table th:nth-child(6) { width: 78px; }
-    .preview-table th:nth-child(7) { width: 82px; }
+    .preview-table th:nth-child(7) { width: 78px; }
+    .preview-table th:nth-child(8) { width: 82px; }
 
     .row-index { color: var(--text-muted); font-size: 0.78rem; font-variant-numeric: tabular-nums; }
 
@@ -445,6 +446,8 @@
     }
     .cell-input:focus { border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-soft); }
     .cell-nomor { text-align: center; font-variant-numeric: tabular-nums; }
+    .cell-url { font-family: var(--mono); font-size: 0.7rem; }
+    .cell-url::placeholder { font-family: inherit; font-size: 0.68rem; color: var(--text-muted); opacity: 0.75; }
 
     .pill {
       display: inline-block;
@@ -807,7 +810,7 @@
 
       <div class="card hidden" id="previewCard">
         <h2><span class="step">2</span>Pratinjau &amp; Edit <span class="count-chip" id="previewCount">0 siap</span></h2>
-        <p class="hint">Periksa nomor, nama, dan KDL sebelum masuk database. Semua bisa diedit langsung di sini.</p>
+        <p class="hint">Periksa nomor, nama, KDL, dan link My Maps sebelum masuk database. Semua bisa diedit langsung di sini.</p>
         <div class="table-wrap">
           <table class="preview-table">
             <thead>
@@ -816,6 +819,7 @@
                 <th>Nomor</th>
                 <th>Nama Daerah</th>
                 <th>KDL</th>
+                <th>Link My Maps</th>
                 <th>Titik</th>
                 <th>Status</th>
                 <th>Aksi</th>
@@ -1291,6 +1295,16 @@
     }
 
     // === IMPORT: PARSER & UPLOAD ===
+    // Link apa pun yang punya parameter mid= disimpan sebagai link viewer yang bisa dibuka semua orang.
+    function toViewerUrl(rawUrl) {
+      const s = String(rawUrl || '').trim();
+      if (!s) return '';
+      const match = s.match(/mid=([^&\s]+)/);
+      if (match) return `https://www.google.com/maps/d/viewer?mid=${match[1]}`;
+      if (/^https?:\/\//i.test(s)) return s;
+      return '';
+    }
+
     function parseKmlText(xmlText, sourceUrl = '', fallbackName = 'Daerah Baru') {
       const parser = new DOMParser();
       const xml = parser.parseFromString(xmlText, 'text/xml');
@@ -1358,6 +1372,7 @@
               <option value="Tegal Barat" ${item.kdl === 'Tegal Barat' ? 'selected' : ''}>Tegal Barat</option>
             </select>
           </td>
+          <td data-label="Link My Maps"><input class="cell-input cell-url" type="url" data-idx="${idx}" data-field="mymaps_url" value="${esc(item.mymaps_url || '')}" placeholder="https://www.google.com/maps/d/viewer?mid=…" title="${esc(item.mymaps_url || '')}"></td>
           <td data-label="Titik">${item.koordinat.length} titik</td>
           <td data-label="Status"><span class="pill ${item.valid ? 'pill-ok' : 'pill-err'}">${item.valid ? 'Siap' : 'Invalid'}</span></td>
           <td data-label="Aksi"><button class="btn btn-outline btn-sm" type="button" data-remove="${idx}">Hapus</button></td>
@@ -1406,7 +1421,7 @@
         const mid = match[1];
         try {
           const xmlText = await fetchKmlByMid(mid);
-          const items = parseKmlText(xmlText, url, `Peta ${mid.slice(0, 6)}`);
+          const items = parseKmlText(xmlText, toViewerUrl(url), `Peta ${mid.slice(0, 6)}`);
           parsedItems.push(...items);
           log(`[${i + 1}/${tokens.length}] OK (${mid}) -> ${items.length} poligon ditemukan.`);
         } catch (err) {
@@ -1425,7 +1440,7 @@
         const text = await file.text();
         const items = parseKmlText(text, '', file.name.replace(/\.kml$/i, ''));
         parsedItems.push(...items);
-        log(`File lokal "${file.name}" -> ${items.length} poligon ditambahkan.`);
+        log(`File lokal "${file.name}" -> ${items.length} poligon ditambahkan. Link My Maps belum terdeteksi, bisa ditempel di kolom Link.`);
       }
       assignNumbersAndRender();
     }
@@ -1458,7 +1473,7 @@
           kdl: item.kdl,
           kategori: item.kategori,
           koordinat: item.koordinat,
-          mymaps_url: item.mymaps_url || '',
+          mymaps_url: toViewerUrl(item.mymaps_url),
           status: 'Kosong',
           sudah_dicetak: false,
           pemegang: '',
