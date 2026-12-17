@@ -253,6 +253,12 @@ onAuthStateChanged(auth, async (user) => {
 
     const s13Card = document.getElementById("s13FeatureCard");
     if (s13Card) s13Card.style.display = "block";
+
+    const toolCard = document.getElementById("toolFeatureCard");
+    if (toolCard) toolCard.style.display = "block";
+    const toolMenu = document.getElementById("openImportToolMenu");
+    if (toolMenu) toolMenu.style.display = "flex";
+
     listenS13Logs();
   } else {
     const filterKdlSec = document.getElementById("filterKdlSection");

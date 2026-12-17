@@ -297,6 +297,12 @@ onAuthStateChanged(auth, async (user) => {
   if (hasTipe1Access) {
     document.getElementById("dtabMembers").style.display = "inline-flex";
     document.getElementById("s13FeatureCard").style.display = "block";
+
+    const toolCard = document.getElementById("toolFeatureCard");
+    if (toolCard) toolCard.style.display = "block";
+    const toolMenu = document.getElementById("openImportToolMenu");
+    if (toolMenu) toolMenu.style.display = "flex";
+
     listenS13Logs();
   } else {
     document.getElementById("filterKdlSection").style.display = "none";

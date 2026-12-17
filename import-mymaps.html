@@ -163,6 +163,18 @@
       margin-bottom: 16px;
     }
     .brand h1 { font-size: 1.35rem; margin: 0; font-weight: 700; letter-spacing: -0.02em; }
+    .back-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      margin-bottom: 8px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      text-decoration: none;
+    }
+    .back-link:hover { color: var(--primary); }
+    .back-link svg { width: 14px; height: 14px; }
     .brand p { margin: 3px 0 0; font-size: 0.86rem; color: var(--text-muted); max-width: 54ch; }
 
     .topbar-right { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
@@ -725,6 +737,10 @@
   <div class="container hidden" id="app">
     <header class="topbar">
       <div class="brand">
+        <a class="back-link" id="backToApp" href="dashboard.html">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+          Kembali ke Terita
+        </a>
         <h1>Import Peta My Maps</h1>
         <p>Ambil KML dari link Google My Maps atau file lokal, rapikan, lalu simpan aman ke Firebase.</p>
       </div>
@@ -932,6 +948,14 @@
 
     const logBox = document.getElementById('logBox');
     const toastWrap = document.getElementById('toastWrap');
+    const backToApp = document.getElementById('backToApp');
+
+    // Tautan kembali mengikuti halaman mana yang dipakai di ukuran layar ini
+    function appHomeUrl() {
+      return window.innerWidth >= 1024 ? 'desktop.html' : 'dashboard.html';
+    }
+    backToApp.href = appHomeUrl();
+    window.addEventListener('resize', () => { backToApp.href = appHomeUrl(); });
 
     // === STATE ===
     let session = null;
