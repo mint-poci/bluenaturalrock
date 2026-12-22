@@ -55,6 +55,7 @@ import {
   loadSessionState,
   buildActivityEntry,
   computeHomeStats,
+  hasKoordinat,
   findMapSearchMatch,
   matchesTerritorySearch,
   filterTerritories,
@@ -89,6 +90,13 @@ import {
   syncFullMapLegend,
   createProgressLineController
 } from "./ui.js";
+import {
+  getCachedKoordinat,
+  loadKoordinat,
+  loadSemuaKoordinat,
+  koordinatTertunda,
+  clearFailedKoordinat
+} from "./territory-coords.js";
 
 let currentUser = null;
 let currentProfile = { name: "Eden", role_daerah: "hamba_daerah", kdl: "", role_kdl: "" };
@@ -187,6 +195,20 @@ bindDelegatedLists({
   onToggleBulk: (tid) => window.toggleBulkItem(tid),
   onOpenNotifUnassigned: () => { window.closeNotifModal(); window.openFilteredList("UNASSIGNED"); },
   onOpenNotifTerritory: (tid) => { window.closeNotifModal(); window.switchPage("pageTerritories"); window.openDetail(tid); }
+});
+
+// Prefetch koordinat saat kartu peta disentuh/di-hover supaya detail terasa instan
+["territoryList", "homeActiveList"].forEach((elId) => {
+  const el = document.getElementById(elId);
+  if (!el) return;
+  const prefetch = (e) => {
+    const row = e.target.closest("[data-tid]");
+    if (!row) return;
+    const t = allTerritories[row.dataset.tid];
+    if (t && hasKoordinat(t)) loadKoordinat(row.dataset.tid, t);
+  };
+  el.addEventListener("pointerdown", prefetch, { passive: true });
+  el.addEventListener("mouseover", prefetch, { passive: true });
 });
 
 function persistMobileUiState() {
@@ -1137,6 +1159,7 @@ window.switchPage = function (pageId) {
 
   if (pageId === "pageMembers") ensureMembers();
   if (pageId === "pageFullMap") {
+    clearFailedKoordinat();
     if (luarKotaFeatureActive) ensureLuarKotaRecords();
     setTimeout(() => renderFullOverviewMap(!overviewRendered), 80);
   }
@@ -1437,7 +1460,7 @@ window.openDetail = function (id) {
 
   const viewFullBtn = document.getElementById("viewOnFullMapBtn");
   if (viewFullBtn) {
-    viewFullBtn.style.display = (t.koordinat && t.koordinat.length > 0) ? "inline-flex" : "none";
+    viewFullBtn.style.display = hasKoordinat(t) ? "inline-flex" : "none";
   }
 
   const inpPemegang = document.getElementById("fPemegang");
@@ -1525,12 +1548,16 @@ window.openDetail = function (id) {
       attachMapLayerToggle(map, document.getElementById("mapContainer"));
     }
     map.invalidateSize();
-    if (currentPolygon) map.removeLayer(currentPolygon);
-    if (t.koordinat && t.koordinat.length > 0) {
-      currentPolygon = L.polygon(t.koordinat, { color: "#2563eb", fillOpacity: 0.25, interactive: false }).addTo(map);
-      map.fitBounds(currentPolygon.getBounds(), { padding: [20, 20] });
-    }
+    if (currentPolygon) { map.removeLayer(currentPolygon); currentPolygon = null; }
     progressLineCtrl.bindMap(map);
+    if (!hasKoordinat(t)) return;
+    const reqId = id;
+    loadKoordinat(id, t).then((coords) => {
+      if (!coords || !coords.length || selectedId !== reqId || !map) return;
+      if (currentPolygon) map.removeLayer(currentPolygon);
+      currentPolygon = L.polygon(coords, { color: "#2563eb", fillOpacity: 0.25, interactive: false }).addTo(map);
+      map.fitBounds(currentPolygon.getBounds(), { padding: [20, 20] });
+    });
   }, 150);
 };
 
@@ -1644,10 +1671,11 @@ document.getElementById("saveBtn")?.addEventListener("click", async (e) => {
   });
 });
 
-document.getElementById("shareWaBtn")?.addEventListener("click", () => {
+document.getElementById("shareWaBtn")?.addEventListener("click", async () => {
   if (!selectedId) return;
   const t = allTerritories[selectedId];
   if (!t) return;
+  const shareCoords = hasKoordinat(t) ? (getCachedKoordinat(selectedId, t) || await loadKoordinat(selectedId, t)) : null;
 
   let savePromise = null;
   if (canEditThisTerritory(t)) {
@@ -1670,8 +1698,8 @@ document.getElementById("shareWaBtn")?.addEventListener("click", () => {
   let mapsLink = "";
   if (myMapsVal) {
     mapsLink = `🗺️ Peta My Maps: ${myMapsVal}`;
-  } else if (t.koordinat && t.koordinat.length > 0) {
-    const center = L.polygon(t.koordinat).getBounds().getCenter();
+  } else if (shareCoords && shareCoords.length > 0) {
+    const center = L.polygon(shareCoords).getBounds().getCenter();
     mapsLink = `📍 Lokasi Maps: https://maps.google.com/?q=${center.lat.toFixed(6)},${center.lng.toFixed(6)}`;
   }
 
@@ -1889,7 +1917,7 @@ function openFmPreview(id) {
   const mapsBtn = document.getElementById("fmPreviewMapsBtn");
   const mapsText = document.getElementById("fmPreviewMapsText");
   const hasMyMaps = Boolean(safeHttpUrl(t.mymaps_url));
-  const hasCoords = Boolean(t.koordinat && t.koordinat.length > 0);
+  const hasCoords = hasKoordinat(t);
   if (mapsBtn) mapsBtn.style.display = (hasMyMaps || hasCoords) ? "inline-flex" : "none";
   if (mapsText) mapsText.textContent = hasMyMaps ? "My Maps" : "Google Maps";
 
@@ -1972,9 +2000,31 @@ document.getElementById("fullMapLuarKotaBtn")?.addEventListener("click", () => {
   renderFullOverviewMap(true);
 });
 
+let koordinatSiapPromise = null;
+
+function setFullMapLoading(show) {
+  const el = document.getElementById("fullMapLoading");
+  if (el) el.style.display = show ? "" : "none";
+}
+
+function ensureKoordinatSiap() {
+  if (koordinatSiapPromise) return koordinatSiapPromise;
+  if (koordinatTertunda(allTerritories, isMyTerritory).length === 0) return null;
+  setFullMapLoading(true);
+  koordinatSiapPromise = loadSemuaKoordinat(allTerritories, { canReadAll: hasTipe1Access })
+    .catch(() => {})
+    .then(() => {
+      koordinatSiapPromise = null;
+      setFullMapLoading(false);
+      if (isFullMapOpen()) renderFullOverviewMap(false);
+    });
+  return koordinatSiapPromise;
+}
+
 function renderFullOverviewMap(shouldFit = true) {
   const container = document.getElementById("fullMapContainer");
   if (!container) return;
+  ensureKoordinatSiap();
 
   if (!overviewMap) {
     overviewMap = L.map("fullMapContainer", { preferCanvas: true }).setView([-6.89, 109.25], 11);
@@ -2011,7 +2061,9 @@ function renderFullOverviewMap(shouldFit = true) {
   }
 
   Object.values(allTerritories).forEach(t => {
-    if (!isMyTerritory(t) || !t.koordinat || t.koordinat.length === 0) return;
+    if (!isMyTerritory(t) || !hasKoordinat(t)) return;
+    const koordinat = getCachedKoordinat(t.id, t);
+    if (!koordinat || koordinat.length === 0) return;
     if (kdlFilter !== "ALL" && t.kdl !== kdlFilter) return;
     if (printFilter === "printed" && !t.sudah_dicetak) return;
     if (printFilter === "unprinted" && t.sudah_dicetak) return;
@@ -2035,7 +2087,7 @@ function renderFullOverviewMap(shouldFit = true) {
 
     const printText = t.sudah_dicetak ? "Sudah Dicetak" : "Belum Dicetak";
     const isSelected = t.id === fmSelectedId;
-    const poly = L.polygon(t.koordinat, getOverviewPolyStyle(t, isSelected)).addTo(overviewMap);
+    const poly = L.polygon(koordinat, getOverviewPolyStyle(t, isSelected)).addTo(overviewMap);
 
     poly.bindTooltip(`<strong>#${escapeHtml(t.nomor)} ${escapeHtml(cleanTerritoryName(t))}</strong><br>${escapeHtml(statusText)} • ${printText}`, { sticky: true });
     poly.on("click", (e) => {
@@ -2080,7 +2132,7 @@ function renderFullOverviewMap(shouldFit = true) {
   syncOverviewLabels();
 }
 
-function searchAndFlyOverviewMap(showNotFound = false) {
+async function searchAndFlyOverviewMap(showNotFound = false) {
   const q = (document.getElementById("fullMapSearchInput")?.value || "").trim();
   if (!q || !overviewMap) return;
 
@@ -2088,6 +2140,10 @@ function searchAndFlyOverviewMap(showNotFound = false) {
   if (!match) {
     if (showNotFound) showToast("Peta dengan kata kunci tersebut tidak ditemukan.", "info");
     return;
+  }
+
+  if (!overviewLayers[match.id] && hasKoordinat(match)) {
+    await loadKoordinat(match.id, match);
   }
 
   if (!overviewLayers[match.id]) {
@@ -2112,7 +2168,7 @@ document.getElementById("fmPreviewCloseBtn")?.addEventListener("click", closeFmP
 document.getElementById("fmPreviewDetailBtn")?.addEventListener("click", () => {
   if (fmSelectedId) openDetail(fmSelectedId);
 });
-document.getElementById("fmPreviewMapsBtn")?.addEventListener("click", () => {
+document.getElementById("fmPreviewMapsBtn")?.addEventListener("click", async () => {
   if (!fmSelectedId) return;
   const t = allTerritories[fmSelectedId];
   if (!t) return;
@@ -2121,36 +2177,40 @@ document.getElementById("fmPreviewMapsBtn")?.addEventListener("click", () => {
     window.open(myMapsUrl, "_blank", "noopener");
     return;
   }
-  if (t.koordinat && t.koordinat.length > 0) {
-    const center = L.polygon(t.koordinat).getBounds().getCenter();
+  const coords = hasKoordinat(t) ? await loadKoordinat(fmSelectedId, t) : null;
+  if (coords && coords.length > 0) {
+    const center = L.polygon(coords).getBounds().getCenter();
     window.open(`https://maps.google.com/?q=${center.lat.toFixed(6)},${center.lng.toFixed(6)}`, "_blank", "noopener");
   }
 });
 
-document.getElementById("viewOnFullMapBtn")?.addEventListener("click", () => {
+document.getElementById("viewOnFullMapBtn")?.addEventListener("click", async () => {
   const targetId = selectedId;
   if (!targetId) return;
+  const t = allTerritories[targetId];
   closeModal();
   switchPage("pageFullMap");
-  if (allTerritories[targetId]?.koordinat?.length > 0) {
-    setTimeout(() => {
-      if (overviewMap) {
-        if (!overviewLayers[targetId]) {
-          const kdlEl = document.getElementById("fullMapKdlSelect");
-          const statusEl = document.getElementById("fullMapStatusSelect");
-          const printEl = document.getElementById("fullMapPrintSelect");
-          if (kdlEl && !kdlEl.disabled) kdlEl.value = "ALL";
-          if (statusEl) statusEl.value = "ALL";
-          if (printEl) printEl.value = "ALL";
-          renderFullOverviewMap(false);
-        }
-        const poly = overviewLayers[targetId] || L.polygon(allTerritories[targetId].koordinat);
+  if (!t || !hasKoordinat(t)) return;
+  const coords = await loadKoordinat(targetId, t);
+  setTimeout(() => {
+    if (overviewMap) {
+      if (!overviewLayers[targetId]) {
+        const kdlEl = document.getElementById("fullMapKdlSelect");
+        const statusEl = document.getElementById("fullMapStatusSelect");
+        const printEl = document.getElementById("fullMapPrintSelect");
+        if (kdlEl && !kdlEl.disabled) kdlEl.value = "ALL";
+        if (statusEl) statusEl.value = "ALL";
+        if (printEl) printEl.value = "ALL";
+        renderFullOverviewMap(false);
+      }
+      const poly = overviewLayers[targetId] || (coords && coords.length ? L.polygon(coords) : null);
+      if (poly) {
         overviewMap.fitBounds(poly.getBounds(), { padding: [55, 55], maxZoom: 17 });
         overviewRendered = true;
       }
-      openFmPreview(targetId);
-    }, 140);
-  }
+    }
+    openFmPreview(targetId);
+  }, 140);
 });
 
 const fullMapSearchInput = document.getElementById("fullMapSearchInput");

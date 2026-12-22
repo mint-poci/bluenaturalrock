@@ -838,3 +838,20 @@ main > section {
   box-shadow: 0 2px 6px rgba(15, 23, 42, 0.25);
 }
 .lk-poly-label::before { display: none; }
+
+.fullmap-loading {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 620;
+  background: var(--glass-strong, #ffffff);
+  color: var(--text-muted, #475569);
+  border: 1px solid var(--glass-border, #e2e8f0);
+  border-radius: 999px;
+  padding: 6px 14px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.12);
+  pointer-events: none;
+}

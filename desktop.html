@@ -525,6 +525,7 @@
 
       <div class="fullmap-stage">
         <div id="fullMapCanvas"></div>
+        <div class="fullmap-loading" id="fullMapLoading" style="display: none;">Memuat peta…</div>
 
         <!-- CARD EDITOR MELAYANG DI ATAS PETA SEBARAN -->
         <div class="fullmap-floating-editor" id="fmFloatingCard">
@@ -1057,6 +1058,14 @@
       <button class="tab active" id="tabImport" type="button" role="tab" aria-selected="true">Import Peta</button>
       <button class="tab hidden" id="tabDelete" type="button" role="tab" aria-selected="false">Hapus Peta</button>
     </nav>
+
+    <div class="card hidden" id="migrateCard">
+      <h2>Koordinat Peta</h2>
+      <p id="migrateText" style="margin: 0 0 12px; font-size: 0.86rem; color: var(--text-muted);"></p>
+      <div class="actions">
+        <button class="btn btn-primary" id="btnMigrate" type="button">Pindahkan</button>
+      </div>
+    </div>
 
     <!-- ============ TAB IMPORT ============ -->
     <section id="panelImport">

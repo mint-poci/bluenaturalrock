@@ -1,4 +1,4 @@
-const CACHE_NAME = "terita-shell-v11";
+const CACHE_NAME = "terita-shell-v12";
 const SHELL_ASSETS = [
   "./",
   "./index.html",
@@ -15,6 +15,7 @@ const SHELL_ASSETS = [
   "./css/import-mymaps.css",
   "./js/firebase-config.js",
   "./js/core.js",
+  "./js/territory-coords.js",
   "./js/ui.js",
   "./js/app.js",
   "./js/desktop.js",

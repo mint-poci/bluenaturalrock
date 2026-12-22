@@ -439,11 +439,18 @@ export function matchesTerritorySearch(t, rawQuery = "") {
   return { matched, matchedHistoryNames, matchedViaHistoryOnly };
 }
 
+// Peta punya poligon? (data baru: penanda koordinat_versi; data lama: koordinat menempel)
+export function hasKoordinat(t) {
+  if (!t) return false;
+  if (Array.isArray(t.koordinat) && t.koordinat.length > 0) return true;
+  return Boolean(t.koordinat_versi);
+}
+
 export function findMapSearchMatch(allTerritories = {}, rawQuery = "", filterFn = null) {
   const q = String(rawQuery || "").trim().toLowerCase();
   if (!q) return null;
   const candidates = Object.values(allTerritories || {}).filter(
-    (t) => t && t.koordinat?.length > 0 && (!filterFn || filterFn(t))
+    (t) => hasKoordinat(t) && (!filterFn || filterFn(t))
   );
   const exactNum = candidates.find((t) => String(t.nomor || "").toLowerCase() === q);
   if (exactNum) return exactNum;

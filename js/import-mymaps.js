@@ -7,6 +7,7 @@ import { db, SUPER_ADMIN } from './firebase-config.js';
 import { ref, get, update, remove, push } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
 import { TIPE1_LABELS, buildActivityEntry } from './core.js';
 import { showToast } from './ui.js';
+import { simpanCacheKoordinat } from './territory-coords.js';
 
 export function createImportMapsPage({ profile = null, user = null } = {}) {
   const email = String(user?.email || profile?.email || '').toLowerCase();
@@ -48,6 +49,10 @@ const deleteCancel = document.getElementById('deleteCancel');
 const deleteConfirm = document.getElementById('deleteConfirm');
 
 const logBox = document.getElementById('logBox');
+
+const migrateCard = document.getElementById('migrateCard');
+const migrateText = document.getElementById('migrateText');
+const btnMigrate = document.getElementById('btnMigrate');
 if (!panelImport || !deleteList) {
   return { refresh() {}, destroy() {} };
 }
@@ -131,9 +136,58 @@ async function loadTerritories() {
     if (!startNomorTouched) startNomorInput.value = String(max + 1);
     log(`Database terbaca: ${Object.keys(territories).length} peta. Nomor berikutnya otomatis diset ke #${max + 1}.`);
     renderDeleteList();
+    refreshMigrateCard();
   } catch (err) {
     log(`ERROR baca Firebase: ${err?.message || err}`);
     toast('Gagal membaca database: ' + (err?.message || 'error'), 'error');
+  }
+}
+
+// === PINDAH KOORDINAT LAMA ===
+function legacyKoordinatIds() {
+  return Object.entries(territories)
+    .filter(([, t]) => t && Array.isArray(t.koordinat) && t.koordinat.length > 0)
+    .map(([id]) => id);
+}
+
+function refreshMigrateCard() {
+  if (!migrateCard) return;
+  const ids = legacyKoordinatIds();
+  const show = session.isSuper && ids.length > 0;
+  migrateCard.classList.toggle('hidden', !show);
+  if (show && migrateText) {
+    migrateText.textContent = `${ids.length} peta masih menyimpan koordinat di data lama.`;
+  }
+}
+
+async function handleMigrate() {
+  const ids = legacyKoordinatIds();
+  if (ids.length === 0) return;
+  if (!window.confirm(`Pindahkan koordinat ${ids.length} peta ke tempat baru?`)) return;
+
+  btnMigrate.disabled = true;
+  const updates = {};
+  const versi = `migrasi_${Date.now()}`;
+  const seeded = [];
+  ids.forEach((id) => {
+    const koordinat = territories[id].koordinat;
+    updates[`territory_koordinat/${id}`] = koordinat;
+    updates[`territories/${id}/koordinat`] = null;
+    updates[`territories/${id}/koordinat_versi`] = versi;
+    seeded.push([id, koordinat]);
+  });
+
+  try {
+    await update(ref(db), updates);
+    seeded.forEach(([id, koordinat]) => simpanCacheKoordinat(id, versi, koordinat));
+    log(`BERHASIL! Koordinat ${ids.length} peta sudah dipindahkan.`);
+    toast(`${ids.length} koordinat peta berhasil dipindahkan.`, 'success');
+    await loadTerritories();
+  } catch (err) {
+    log(`ERROR pindah koordinat: ${err?.message || err}`);
+    toast(`Gagal memindahkan koordinat: ${err?.message || 'error'}`, 'error');
+  } finally {
+    btnMigrate.disabled = false;
   }
 }
 
@@ -436,15 +490,17 @@ async function handleUpload() {
   const updates = {};
   const timestamp = Date.now();
 
+  const seeded = [];
   validItems.forEach((item, idx) => {
     const key = `peta_${timestamp}_${idx + 1}`;
+    const versi = String(timestamp + idx);
     updates[`territories/${key}`] = {
       id: key,
       nomor: String(item.nomor).trim(),
       nama: String(item.nama).trim(),
       kdl: item.kdl,
       kategori: item.kategori,
-      koordinat: item.koordinat,
+      koordinat_versi: versi,
       mymaps_url: toViewerUrl(item.mymaps_url),
       status: 'Kosong',
       sudah_dicetak: false,
@@ -454,10 +510,13 @@ async function handleUpload() {
       daerah_kelompok: item.kategori === 'Daerah Kelompok',
       kunjungan_pw: item.kategori === 'Kunjungan PW'
     };
+    updates[`territory_koordinat/${key}`] = item.koordinat;
+    seeded.push([key, versi, item.koordinat]);
   });
 
   try {
     await update(ref(db), updates);
+    seeded.forEach(([key, versi, koordinat]) => simpanCacheKoordinat(key, versi, koordinat));
     log(`BERHASIL! ${validItems.length} peta baru sudah masuk ke Terita (lengkap dengan id, nomor, kdl, dan koordinat).`);
     toast(`${validItems.length} peta berhasil ditambahkan.`, 'success');
     parsedItems = [];
@@ -513,6 +572,7 @@ function bindEvents() {
   });
 
   btnUpload.addEventListener('click', handleUpload);
+  btnMigrate?.addEventListener('click', handleMigrate);
 
   deleteSearch.addEventListener('input', () => {
     deleteQuery = deleteSearch.value;

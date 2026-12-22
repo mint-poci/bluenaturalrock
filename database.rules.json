@@ -84,6 +84,15 @@
         }
       }
     },
+    "territory_koordinat": {
+      ".read": "auth != null && (auth.token.email === 'edenpemalang@gmail.com' || root.child('users').child(auth.token.email.replace('.', ',')).exists())",
+      "$tid": {
+        ".write": "auth != null && (auth.token.email === 'edenpemalang@gmail.com' || root.child('users').child(auth.token.email.replace('.', ',')).child('role_daerah').val().matches(/^(hamba_daerah|asisten_hamba_daerah|pengawas_dinas|koordinator_badan_penatua)$/))",
+        "$idx": {
+          ".validate": "newData.hasChildren(['0', '1']) && newData.child('0').isNumber() && newData.child('1').isNumber()"
+        }
+      }
+    },
     "s13_logs": {
       ".read": "auth != null && (auth.token.email === 'edenpemalang@gmail.com' || root.child('users').child(auth.token.email.replace('.', ',')).child('role_daerah').val().matches(/^(hamba_daerah|asisten_hamba_daerah|pengawas_dinas|koordinator_badan_penatua)$/))",
       "$logId": {
