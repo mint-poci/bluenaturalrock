@@ -7,6 +7,9 @@
         var saved = localStorage.getItem("theme") === "dark" ? "dark" : "light";
         document.documentElement.setAttribute("data-theme", saved);
       } catch (e) {}
+      var wide = Math.max(window.innerWidth || 0, document.documentElement.clientWidth || 0) >= 1024;
+      var target = (wide ? "desktop.html" : "dashboard.html") + "?page=pageLuarKota";
+      window.location.replace(target);
     })();
   </script>
   <meta charset="UTF-8" />
@@ -15,171 +18,8 @@
   <meta name="theme-color" content="#2563eb" />
   <title>Luar Kota — Terita</title>
   <link rel="icon" type="image/png" href="icons/icon-192.png" />
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
-  <link rel="stylesheet" href="css/navbar.css" />
-  <link rel="stylesheet" href="css/luar-kota.css" />
 </head>
-<body class="tool-shell lk-page">
-  <div id="appNavbar"></div>
-
-  <!-- ============ BOOT ============ -->
-  <div class="gate" id="gateBoot">
-    <div class="gate-card gate-center">
-      <div class="spinner" aria-hidden="true"></div>
-      <p class="gate-muted">Memeriksa sesi…</p>
-    </div>
-  </div>
-
-  <!-- ============ LOGIN ============ -->
-  <div class="gate hidden" id="gateLogin">
-    <form class="gate-card" id="loginForm" novalidate>
-      <div class="gate-mark" aria-hidden="true">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <rect x="3" y="11" width="18" height="11" rx="2" />
-          <path d="M7 11V7a5 5 0 0 1 10 0v4" />
-        </svg>
-      </div>
-      <h1>Masuk ke Terita</h1>
-      <p class="gate-sub">Halaman <span id="loginFeatureName">Luar Kota</span> hanya bisa dibuka setelah login dengan akun Terita yang terdaftar.</p>
-
-      <label for="loginEmail">Email</label>
-      <input type="email" id="loginEmail" name="email" autocomplete="username" inputmode="email" placeholder="nama@email.com" required />
-
-      <label for="loginPassword">Password</label>
-      <input type="password" id="loginPassword" name="password" autocomplete="current-password" placeholder="••••••••" required />
-
-      <div class="form-error hidden" id="loginError" role="alert"></div>
-
-      <div style="margin-top:16px;">
-        <button class="btn btn-primary btn-block" type="submit" id="loginBtn">Masuk</button>
-      </div>
-      <a class="gate-link" href="index.html">Kembali ke halaman utama</a>
-    </form>
-  </div>
-
-  <!-- ============ DITOLAK ============ -->
-  <div class="gate hidden" id="gateDenied">
-    <div class="gate-card gate-center">
-      <div class="gate-icon" aria-hidden="true">!</div>
-      <h1 id="deniedTitle">Tidak punya akses</h1>
-      <p class="gate-sub" id="deniedText"></p>
-      <button class="btn btn-outline btn-block" id="btnDeniedLogout" type="button">Keluar &amp; ganti akun</button>
-    </div>
-  </div>
-
-  <!-- ============ APLIKASI ============ -->
-  <div class="lk-wrap hidden" id="app">
-    <header class="lk-head">
-      <div>
-        <h1><span class="lk-head-dot" aria-hidden="true"></span><span id="lkTitle">Luar Kota</span></h1>
-        <p>Peta daerah luar kota beserta titik parkir dan lokasi PDL-nya.</p>
-      </div>
-    </header>
-
-    <div class="lk-state" id="lkLoading">
-      <div class="spinner" aria-hidden="true"></div>
-      <p class="gate-muted">Memuat data…</p>
-    </div>
-
-    <div class="lk-state hidden" id="lkError">
-      <div class="lk-state-icon is-error" aria-hidden="true">
-        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
-      </div>
-      <h2>Gagal memuat data</h2>
-      <p id="lkErrorText">—</p>
-      <button class="btn btn-outline" id="lkRetryBtn" type="button">Muat ulang</button>
-    </div>
-
-    <div class="lk-state hidden" id="lkOff">
-      <div class="lk-state-icon is-off" aria-hidden="true">
-        <svg viewBox="0 0 24 24"><path d="M5 22V4"/><polygon points="5 4 16 4 14 8 16 12 5 12"/></svg>
-      </div>
-      <h2 id="lkOffTitle">Fitur belum diaktifkan</h2>
-      <p id="lkOffText">—</p>
-      <a class="btn btn-primary hidden" id="lkOffManageBtn" href="kelola-luar-kota.html">Buka Kelola Luar Kota</a>
-    </div>
-
-    <div class="lk-layout hidden" id="lkContent">
-      <aside class="lk-list-col" aria-label="Daftar daerah luar kota">
-        <div class="lk-list-head">
-          <h2>Daftar Daerah</h2>
-          <label class="lk-switch" for="lkShowRiwayat">
-            <input type="checkbox" id="lkShowRiwayat" />
-            <span class="lk-switch-track" aria-hidden="true"></span>
-            <span>Tampilkan riwayat</span>
-          </label>
-        </div>
-        <div class="lk-list" id="lkList"></div>
-      </aside>
-
-      <section class="lk-map-col" aria-label="Peta daerah luar kota">
-        <div class="lk-map-stage">
-          <div class="lk-map" id="lkMap"></div>
-          <div class="lk-map-legend" aria-label="Legenda peta">
-            <span><i class="lk-lg-daerah"></i>Daerah</span>
-            <span><i class="lk-lg-parkir"></i>Parkir</span>
-            <span><i class="lk-lg-pdl"></i>PDL</span>
-          </div>
-        </div>
-      </section>
-    </div>
-  </div>
-
-  <!-- ============ MODAL KIRIM WA ============ -->
-  <div class="modal-backdrop hidden" id="waModal" role="dialog" aria-modal="true" aria-labelledby="waTitle">
-    <div class="modal modal-wa">
-      <div class="modal-head">
-        <h2 id="waTitle">Kirim via WhatsApp</h2>
-        <button type="button" class="modal-close" id="waClose" aria-label="Tutup">&times;</button>
-      </div>
-      <div class="modal-body">
-        <section class="wa-section">
-          <h3>Daerah yang dikirim</h3>
-          <div class="wa-daerah-list" id="waDaerahList"></div>
-        </section>
-
-        <section class="wa-section">
-          <h3>Pilih isi pesan</h3>
-          <div class="wa-options">
-            <label class="wa-option" for="waOptDaerah">
-              <input type="checkbox" id="waOptDaerah" checked />
-              <span class="wa-option-title">Daerah</span>
-              <span class="wa-option-sub">Link peta My Maps</span>
-            </label>
-            <label class="wa-option" for="waOptPdl">
-              <input type="checkbox" id="waOptPdl" />
-              <span class="wa-option-title">Titik PDL</span>
-              <span class="wa-option-sub">Lokasi PDL</span>
-            </label>
-            <label class="wa-option" for="waOptParkir">
-              <input type="checkbox" id="waOptParkir" />
-              <span class="wa-option-title">Titik Parkir</span>
-              <span class="wa-option-sub">Pilih titik di peta</span>
-            </label>
-          </div>
-        </section>
-
-        <section class="wa-section hidden" id="waPickerSection">
-          <h3>Pilih titik di peta</h3>
-          <p class="wa-hint" id="waPickerHint"></p>
-          <div class="wa-picker" id="waPickerMap"></div>
-        </section>
-
-        <section class="wa-section">
-          <h3>Pratinjau pesan</h3>
-          <pre class="wa-preview" id="waPreview"></pre>
-        </section>
-      </div>
-      <div class="modal-actions">
-        <button type="button" class="btn btn-outline" id="waCopyBtn" disabled>Salin teks</button>
-        <button type="button" class="btn btn-success" id="waSendBtn" disabled>Kirim WA</button>
-      </div>
-    </div>
-  </div>
-
-  <div class="toast-wrap" id="toastWrap" aria-live="polite"></div>
-
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-  <script type="module" src="js/luar-kota.js"></script>
+<body>
+  <p>Mengalihkan ke halaman Luar Kota… <a href="dashboard.html?page=pageLuarKota">Buka Luar Kota</a></p>
 </body>
 </html>

@@ -58,7 +58,7 @@ body.tool-shell .nav-left {
   min-width: 0;
 }
 
-body.tool-shell .brand {
+body.tool-shell #appNavbar .brand {
   display: flex;
   align-items: center;
   gap: 0.5rem;
@@ -68,7 +68,7 @@ body.tool-shell .brand {
   color: var(--nav-text);
 }
 
-body.tool-shell .brand svg {
+body.tool-shell #appNavbar .brand svg {
   color: var(--nav-primary);
 }
 
@@ -125,6 +125,63 @@ body.tool-shell .btn-icon {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+body.tool-shell .btn-icon:hover {
+  border-color: var(--border, var(--nav-border));
+  background: var(--nav-hover);
+}
+
+body.tool-shell .btn-sm {
+  border-radius: 9px;
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 0.78rem;
+  padding: 0.42rem 0.75rem;
+  border: 1px solid var(--nav-border);
+  background: var(--nav-input-bg);
+  color: var(--nav-text);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.38rem;
+  font-family: inherit;
+  transition: border-color 0.15s ease, background 0.15s ease, transform 0.1s ease;
+}
+
+body.tool-shell .btn-sm:hover {
+  border-color: var(--border, var(--nav-border));
+  background: var(--nav-hover);
+}
+
+body.tool-shell .btn-sm:active {
+  transform: scale(0.985);
+}
+
+body.tool-shell .btn-install {
+  background: var(--nav-primary);
+  color: #fff;
+  border-color: transparent;
+  display: none;
+}
+
+body.tool-shell .notif-badge {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--danger, #ef4444);
+  color: #fff;
+  font-size: 0.63rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid var(--card, #ffffff);
 }
 
 /* ---------- BOTTOM NAV (mobile) ---------- */
@@ -288,28 +345,63 @@ body.tool-shell .profile-dropdown-divider {
 
 /* ---------- RESPONSIF ---------- */
 @media (max-width: 1023px) {
-  /* Di halaman alat versi mobile: top bar ringkas (brand + tema + profil) tetap ada,
-     tab navigasi utama pindah ke bottom nav. */
+  /* Di halaman alat versi mobile: top bar sama persis dengan app mobile
+     (brand + judul halaman + aksi kanan), tab navigasi utama pindah ke bottom nav. */
   body.tool-shell .top-nav {
-    height: 52px;
-    padding: 0 0.85rem;
+    height: auto;
+    padding: 0.68rem 1rem;
   }
   body.tool-shell .nav-left {
     gap: 0.5rem;
   }
-  body.tool-shell .brand {
-    font-size: 0.98rem;
+  body.tool-shell #appNavbar .brand {
+    font-size: 1rem;
   }
   body.tool-shell .desktop-tabs {
     display: none;
   }
-  body.tool-shell:not(.lk-page) {
-    padding-bottom: 5.5rem;
+  body.tool-shell .nav-actions {
+    gap: 0.4rem;
+  }
+  body.tool-shell .btn-sm {
+    padding: 0.4rem 0.68rem;
+    font-size: 0.76rem;
+  }
+  body.tool-shell .bottom-nav {
+    max-width: 420px;
+    padding: 0.36rem 0.42rem;
+  }
+  body.tool-shell .bnav-btn {
+    font-size: 0.68rem;
+    padding: 0.34rem 0;
   }
 }
 
 @media (min-width: 1024px) {
   body.tool-shell .bottom-nav {
     display: none !important;
+  }
+  body.tool-shell .profile-avatar-btn {
+    gap: 0.38rem;
+    padding: 0.22rem 0.48rem 0.22rem 0.22rem;
+  }
+  body.tool-shell .profile-dropdown {
+    width: 236px;
+    padding: 0.45rem;
+  }
+  body.tool-shell .profile-dropdown-header {
+    padding: 0.45rem 0.6rem 0.6rem;
+    margin-bottom: 0.3rem;
+  }
+  body.tool-shell .profile-dropdown-name {
+    font-size: 0.84rem;
+  }
+  body.tool-shell .profile-dropdown-sub {
+    font-size: 0.73rem;
+  }
+  body.tool-shell .profile-dropdown-item {
+    gap: 0.55rem;
+    padding: 0.5rem 0.6rem;
+    font-size: 0.81rem;
   }
 }

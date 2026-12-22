@@ -9,6 +9,7 @@ import {
 } from "./firebase-config.js";
 import { generateS13Pdf } from "./s13-export.js";
 import { initNavbar } from "./navbar.js";
+import { createLuarKotaPage } from "./luar-kota-view.js";
 import {
   LUAR_KOTA_LABEL,
   FEATURE_FLAG,
@@ -97,6 +98,7 @@ function canEditThisTerritory(t) {
 }
 let allTerritories = {};
 let allMembers = {};
+let luarKotaPage = null;
 
 // State Filter Daftar Peta
 let activeKdlFilter = "ALL";
@@ -331,6 +333,7 @@ onAuthStateChanged(auth, async (user) => {
   const pageParam = urlParams.get("page");
   const allowedBootPages = ["pageHome", "pageTerritories", "pageFullMap", "pageMembers", "pageBulk"];
   if (document.getElementById("pageKpw")) allowedBootPages.push("pageKpw");
+  if (document.getElementById("pageLuarKota") && hasTipe1Access) allowedBootPages.push("pageLuarKota");
   uiReadyToPersist = true;
   if (urlParams.get("filter") === "due") {
     openFilteredList("ATTENTION");
@@ -1061,15 +1064,23 @@ document.getElementById("applyBulkBtn")?.addEventListener("click", async (e) => 
 });
 
 // === NAVIGASI HALAMAN ===
+function ensureLuarKotaPage() {
+  if (!luarKotaPage && hasTipe1Access && document.getElementById("pageLuarKota")) {
+    luarKotaPage = createLuarKotaPage({ profile: currentProfile, user: currentUser || auth.currentUser });
+  }
+  return luarKotaPage;
+}
+
 window.switchPage = function (pageId) {
   if (pageId === "pageMembers" && !hasTipe1Access) return;
   if (pageId === "pageKpw" && (!hasTipe1Access || !document.getElementById("pageKpw"))) return;
+  if (pageId === "pageLuarKota" && (!hasTipe1Access || !document.getElementById("pageLuarKota"))) return;
   if (pageId === "pageBulk" && !hasBulkAccess) return;
 
   currentMobilePage = pageId;
   persistMobileUiState();
 
-  ["pageHome", "pageTerritories", "pageFullMap", "pageMembers", "pageKpw", "pageBulk"].forEach(p => {
+  ["pageHome", "pageTerritories", "pageFullMap", "pageMembers", "pageKpw", "pageLuarKota", "pageBulk"].forEach(p => {
     const el = document.getElementById(p);
     if (!el) return;
     if (p === pageId) {
@@ -1087,6 +1098,7 @@ window.switchPage = function (pageId) {
     pageFullMap: "Peta Sebaran",
     pageMembers: "Anggota",
     pageKpw: "Kunjungan Pengawas Wilayah",
+    pageLuarKota: LUAR_KOTA_LABEL,
     pageBulk: "Bulk Editor"
   };
   document.getElementById("headerTitle").textContent = titles[pageId] || "Terita";
@@ -1098,6 +1110,10 @@ window.switchPage = function (pageId) {
     setTimeout(() => map.invalidateSize(), 80);
   }
   if (pageId === "pageBulk") renderBulkList();
+  if (pageId === "pageLuarKota") {
+    ensureLuarKotaPage();
+    setTimeout(() => luarKotaPage?.refresh(), 60);
+  }
   updateBulkSelectionUI();
 };
 
@@ -1995,7 +2011,7 @@ function renderFullOverviewMap(shouldFit = true) {
         interactive: false
       });
       poly.bindPopup(
-        `<strong>${escapeHtml(rec.nama)}</strong><br>Daerah ${escapeHtml(LUAR_KOTA_LABEL)}<br><a href="luar-kota.html" style="color:#7c3aed;font-weight:700;text-decoration:underline;">Buka halaman ${escapeHtml(LUAR_KOTA_LABEL)}</a>`
+        `<strong>${escapeHtml(rec.nama)}</strong><br>Daerah ${escapeHtml(LUAR_KOTA_LABEL)}<br><a href="dashboard.html?page=pageLuarKota" style="color:#7c3aed;font-weight:700;text-decoration:underline;">Buka halaman ${escapeHtml(LUAR_KOTA_LABEL)}</a>`
       );
       luarKotaLayers.push(poly);
       boundsList.push(poly.getBounds());

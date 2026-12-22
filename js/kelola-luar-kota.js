@@ -16,6 +16,7 @@ import {
 import { ref, onValue, get, set, update, remove, push } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
 import { emailToKey, TIPE1_LABELS, TIPE2_LABELS, escapeHtml, buildActivityEntry } from "./core.js";
 import { initNavbar } from "./navbar.js";
+import { hideBootSkeleton } from "./ui.js";
 import {
   LUAR_KOTA_LABEL,
   FEATURE_FLAG,
@@ -132,7 +133,7 @@ const confirmOk = document.getElementById("confirmOk");
 
 const toastWrap = document.getElementById("toastWrap");
 
-const navbar = initNavbar({ variant: "tool", mode: "tool", active: "pageLuarKota" });
+const navbar = initNavbar({ variant: "tool", mode: "tool", active: "pageLuarKota", title: `Kelola ${LUAR_KOTA_LABEL}` });
 
 // === STATE ===
 let session = null;
@@ -205,6 +206,7 @@ function showGate(name) {
   gateLogin.classList.toggle("hidden", name !== "login");
   gateDenied.classList.toggle("hidden", name !== "denied");
   appEl.classList.toggle("hidden", name !== "app");
+  hideBootSkeleton();
 }
 
 function showKlPanel(name) {
@@ -461,6 +463,8 @@ function enterApp() {
   klTitle.textContent = `Kelola ${LUAR_KOTA_LABEL}`;
   klFeatureName.textContent = LUAR_KOTA_LABEL;
   klViewLink.textContent = `Lihat halaman ${LUAR_KOTA_LABEL}`;
+  const wide = Math.max(window.innerWidth || 0, document.documentElement.clientWidth || 0) >= 1024;
+  klViewLink.href = (wide ? "desktop.html" : "dashboard.html") + "?page=pageLuarKota";
   document.querySelectorAll(".kl-feature-label").forEach((el) => { el.textContent = LUAR_KOTA_LABEL; });
   document.title = `Kelola ${LUAR_KOTA_LABEL} — Terita`;
 

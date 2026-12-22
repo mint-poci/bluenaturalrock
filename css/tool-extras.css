@@ -1,0 +1,365 @@
+/* ============================================================
+   Halaman alat (body.tool-shell): samakan bahasa visual dengan app
+   - token warna & latar mesh sama seperti dashboard/desktop
+   - font Plus Jakarta Sans (di-load di HTML)
+   - modal aksi navbar (Edit Profil, Notifikasi, Log Aktivitas)
+   ============================================================ */
+
+html, body.tool-shell { margin: 0; padding: 0; }
+body.tool-shell,
+body.tool-shell *,
+body.tool-shell *::before,
+body.tool-shell *::after { box-sizing: border-box; }
+
+body.tool-shell {
+  /* Token app (style.css / desktop.css) */
+  --bg-mesh: radial-gradient(at 15% 0%, rgba(37, 99, 235, 0.055) 0px, transparent 48%), #f4f6fb;
+  --glass-bg: #ffffff;
+  --glass-strong: rgba(255, 255, 255, 0.94);
+  --glass-border: #e2e8f0;
+  --glass-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 12px rgba(15, 23, 42, 0.03);
+  --input-bg: #ffffff;
+  --card: #ffffff;
+  --hover: #f8fafc;
+  --muted: #64748b;
+  --primary: #2563eb;
+  --primary-hover: #1d4ed8;
+  --success: #10b981;
+  --warning: #f59e0b;
+  --danger: #ef4444;
+  --purple: #7c3aed;
+  --text: #0f172a;
+  /* Token halaman alat (lk-page / import-mymaps) disamakan dengan app */
+  --bg: #f4f6fb;
+  --surface: #ffffff;
+  --surface-2: #f8fafc;
+  --border: #e2e8f0;
+  --border-strong: #cbd5e1;
+  --text-muted: #64748b;
+
+  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  background: var(--bg-mesh);
+  background-attachment: fixed;
+  color: var(--text);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+html[data-theme="dark"] body.tool-shell {
+  --bg-mesh: radial-gradient(at 15% 0%, rgba(37, 99, 235, 0.14) 0px, transparent 50%), #0b1120;
+  --glass-bg: #131c31;
+  --glass-strong: rgba(19, 28, 49, 0.94);
+  --glass-border: rgba(255, 255, 255, 0.09);
+  --glass-shadow: 0 2px 10px rgba(0, 0, 0, 0.28);
+  --input-bg: #0f172a;
+  --card: #131c31;
+  --hover: rgba(59, 130, 246, 0.09);
+  --muted: #94a3b8;
+  --primary: #3b82f6;
+  --primary-hover: #2563eb;
+  --purple: #a78bfa;
+  --text: #f8fafc;
+  --bg: #0b1120;
+  --surface: #131c31;
+  --surface-2: #0f172a;
+  --border: #26334d;
+  --border-strong: #334155;
+  --text-muted: #94a3b8;
+}
+
+/* ============================================================
+   MODAL AKSI NAVBAR (tool-extras.js)
+   ============================================================ */
+body.tool-shell .te-modal {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  max-width: 100%;
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background: rgba(15, 23, 42, 0.45);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  display: none;
+  align-items: flex-end;
+  justify-content: center;
+  z-index: 2000;
+}
+
+body.tool-shell .te-modal .modal {
+  background: var(--card);
+  border-top: 1px solid var(--glass-border);
+  box-shadow: 0 -10px 36px rgba(0, 0, 0, 0.16);
+  width: 100%;
+  max-width: 100%;
+  max-height: 92vh;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  border-radius: 20px 20px 0 0;
+  padding: 1.2rem;
+}
+
+@media (min-width: 640px) {
+  body.tool-shell .te-modal {
+    align-items: center;
+    padding: 1rem;
+  }
+  body.tool-shell .te-modal .modal {
+    border: 1px solid var(--glass-border);
+    border-radius: 16px;
+    max-width: 560px;
+    max-height: 88vh;
+  }
+}
+
+body.tool-shell .te-modal .modal-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 0.8rem;
+  gap: 0.5rem;
+}
+
+body.tool-shell .te-modal .close-btn {
+  background: var(--input-bg);
+  border: 1px solid var(--glass-border);
+  color: var(--text);
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+body.tool-shell .te-modal h3 {
+  font-size: 1.05rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+body.tool-shell .te-modal .field {
+  margin-bottom: 0.78rem;
+  max-width: 100%;
+}
+
+body.tool-shell .te-modal .field label {
+  display: block;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--muted);
+  margin-bottom: 0.28rem;
+}
+
+body.tool-shell .te-modal .field input {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  padding: 0.6rem 0.8rem;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--input-bg);
+  color: var(--text);
+  font-size: 0.86rem;
+  font-family: inherit;
+  display: block;
+  outline: none;
+}
+
+body.tool-shell .te-modal .field input:focus {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+}
+
+body.tool-shell .te-modal .btn {
+  width: 100%;
+  padding: 0.7rem;
+  border-radius: 10px;
+  border: none;
+  font-weight: 600;
+  font-size: 0.85rem;
+  font-family: inherit;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+}
+
+body.tool-shell .te-modal .btn-primary {
+  background: var(--primary);
+  color: #fff;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+}
+
+body.tool-shell .te-modal .btn-sm {
+  border-radius: 9px;
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 0.76rem;
+  padding: 0.4rem 0.68rem;
+  border: 1px solid var(--glass-border);
+  background: var(--input-bg);
+  color: var(--text);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-family: inherit;
+}
+
+body.tool-shell .te-modal .btn-sm:hover {
+  border-color: var(--border);
+  background: var(--hover);
+}
+
+body.tool-shell .te-modal .list-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.75rem 0.9rem;
+  border-bottom: 1px solid var(--glass-border);
+  cursor: pointer;
+  gap: 0.6rem;
+  transition: background 0.12s;
+}
+
+body.tool-shell .te-modal .list-item:last-child { border-bottom: none; }
+body.tool-shell .te-modal .list-item:hover { background: var(--hover); }
+body.tool-shell .te-modal .list-item.is-warn { border-left: 3px solid var(--warning); }
+body.tool-shell .te-modal .list-item.is-due { border-left: 3px solid var(--danger); }
+
+body.tool-shell .te-modal .item-left {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-width: 0;
+  flex: 1;
+}
+
+body.tool-shell .te-modal .item-num {
+  font-size: 0.73rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--primary);
+  background: rgba(37, 99, 235, 0.1);
+  padding: 0.25rem 0.48rem;
+  border-radius: 7px;
+  flex-shrink: 0;
+  min-width: 2.3rem;
+  text-align: center;
+}
+
+body.tool-shell .te-modal .item-info { min-width: 0; flex: 1; }
+
+body.tool-shell .te-modal .item-title {
+  font-size: 0.88rem;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+body.tool-shell .te-modal .item-sub {
+  font-size: 0.73rem;
+  color: var(--muted);
+  margin-top: 0.12rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+body.tool-shell .te-modal .badge {
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 0.22rem 0.55rem;
+  border-radius: 99px;
+  flex-shrink: 0;
+}
+
+body.tool-shell .te-modal .b-warn {
+  background: rgba(245, 158, 11, 0.12);
+  color: #b45309;
+  border: 1px solid rgba(245, 158, 11, 0.28);
+}
+
+html[data-theme="dark"] body.tool-shell .te-modal .b-warn {
+  background: rgba(245, 158, 11, 0.18);
+  color: #fbbf24;
+  border-color: rgba(251, 191, 36, 0.3);
+}
+
+body.tool-shell .te-modal .b-due {
+  background: rgba(239, 68, 68, 0.12);
+  color: var(--danger);
+}
+
+body.tool-shell .te-modal .role-tag {
+  font-size: 0.64rem;
+  padding: 0.14rem 0.48rem;
+  border-radius: 99px;
+  background: rgba(37, 99, 235, 0.1);
+  color: var(--primary);
+  font-weight: 700;
+  border: 1px solid rgba(37, 99, 235, 0.18);
+  display: inline-block;
+  font-variant-numeric: tabular-nums;
+}
+
+body.tool-shell .te-modal .hist-item {
+  font-size: 0.77rem;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--glass-border);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  font-variant-numeric: tabular-nums;
+}
+
+body.tool-shell .te-modal .hist-item:last-child { border-bottom: none; }
+
+body.tool-shell .te-modal svg.ico {
+  width: 18px;
+  height: 18px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex-shrink: 0;
+}
+
+body.tool-shell .te-modal svg.ico-sm {
+  width: 15px;
+  height: 15px;
+}
+
+/* ============================================================
+   KONTEN HALAMAN ALAT: padding senada dengan <main> app
+   ============================================================ */
+body.tool-shell .lk-wrap,
+body.tool-shell .container {
+  padding: 0.85rem 0.9rem 6.5rem;
+}
+
+@media (min-width: 1024px) {
+  body.tool-shell .lk-wrap,
+  body.tool-shell .container {
+    padding: 1.15rem 1.5rem 1.75rem;
+  }
+}
+
+/* Desktop app memakai posisi mesh 12%; samakan di halaman alat versi lebar */
+@media (min-width: 1024px) {
+  body.tool-shell {
+    --bg-mesh: radial-gradient(at 12% 0%, rgba(37, 99, 235, 0.055) 0px, transparent 48%), #f4f6fb;
+  }
+  html[data-theme="dark"] body.tool-shell {
+    --bg-mesh: radial-gradient(at 12% 0%, rgba(37, 99, 235, 0.14) 0px, transparent 50%), #0b1120;
+  }
+}

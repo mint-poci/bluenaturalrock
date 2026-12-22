@@ -1,4 +1,4 @@
-const CACHE_NAME = "terita-shell-v6";
+const CACHE_NAME = "terita-shell-v7";
 const SHELL_ASSETS = [
   "./",
   "./index.html",
@@ -13,6 +13,7 @@ const SHELL_ASSETS = [
   "./css/desktop.css",
   "./css/navbar.css",
   "./css/luar-kota.css",
+  "./css/tool-extras.css",
   "./js/firebase-config.js",
   "./js/core.js",
   "./js/ui.js",
@@ -20,7 +21,8 @@ const SHELL_ASSETS = [
   "./js/desktop.js",
   "./js/navbar.js",
   "./js/luar-kota-core.js",
-  "./js/luar-kota.js",
+  "./js/luar-kota-view.js",
+  "./js/tool-extras.js",
   "./js/kelola-luar-kota.js",
   "./js/s13-export.js",
   "./icons/icon-192.png",

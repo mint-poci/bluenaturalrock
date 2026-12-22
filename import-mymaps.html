@@ -15,6 +15,9 @@
   <meta name="theme-color" content="#2563eb" />
   <title>Import Peta My Maps — Terita</title>
   <link rel="icon" type="image/png" href="icons/icon-192.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <style>
     :root {
       --bg: #f1f5f9;
@@ -696,9 +699,17 @@
       .modal-actions .btn { width: 100%; }
     }
   </style>
+  <link rel="stylesheet" href="css/shared.css" />
   <link rel="stylesheet" href="css/navbar.css" />
+  <link rel="stylesheet" href="css/tool-extras.css" />
 </head>
 <body class="tool-shell">
+  <div id="appBootSkeleton" class="app-boot-skeleton" aria-hidden="true">
+    <div class="boot-logo-pulse">
+      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/><line x1="9" y1="3" x2="9" y2="18"/><line x1="15" y1="6" x2="15" y2="21"/></svg>
+    </div>
+    <div class="boot-text">Memuat Terita...</div>
+  </div>
   <div id="appNavbar"></div>
 
   <!-- ============ BOOT ============ -->
@@ -901,6 +912,7 @@
       buildActivityEntry
     } from './js/core.js';
     import { initNavbar } from './js/navbar.js';
+    import { hideBootSkeleton } from './js/ui.js';
 
     // === ELEMEN ===
     const gateBoot = document.getElementById('gateBoot');
@@ -920,7 +932,7 @@
     const dbStatus = document.getElementById('dbStatus');
 
     // Navbar bersama (mobile: bawah, desktop: atas)
-    const navbar = initNavbar({ variant: 'tool', mode: 'tool' });
+    const navbar = initNavbar({ variant: 'tool', mode: 'tool', title: 'Alat Peta' });
 
     const tabImport = document.getElementById('tabImport');
     const tabDelete = document.getElementById('tabDelete');
@@ -1003,6 +1015,7 @@
       gateLogin.classList.toggle('hidden', name !== 'login');
       gateDenied.classList.toggle('hidden', name !== 'denied');
       appEl.classList.toggle('hidden', name !== 'app');
+      hideBootSkeleton();
     }
 
     // === LOGIN / SESI ===
@@ -1064,6 +1077,7 @@
     onAuthStateChanged(auth, async (user) => {
       if (!user) {
         session = null;
+        navbar.setVisible(false);
         loginBtn.disabled = false;
         loginBtn.textContent = 'Masuk';
         showGate('login');

@@ -15,6 +15,7 @@ import { ref, onValue, get } from "https://www.gstatic.com/firebasejs/10.14.1/fi
 import { auth, db, SUPER_ADMIN } from "./firebase-config.js";
 import { TIPE1_LABELS, emailToKey, getInitials, escapeHtml } from "./core.js";
 import { LUAR_KOTA_LABEL, FEATURE_FLAG, FEATURE_SETTINGS_PATH, EDIT_ROLES } from "./luar-kota-core.js";
+import { initToolExtras } from "./tool-extras.js";
 
 const THEME_KEY = "theme";
 const MOON_SVG = `<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>`;
@@ -55,7 +56,9 @@ const FEATURE_TABS = [
     defaultOn: false,
     label: LUAR_KOTA_LABEL,
     labelDesktop: LUAR_KOTA_LABEL,
-    href: "luar-kota.html",
+    inApp: true,
+    requireSection: true,
+    showOnTool: true,
     icon: ICONS.flag
   },
   // Slot KPW: otomatis tampil setelah halaman KPW (#pageKpw) ada di app.
@@ -105,7 +108,6 @@ function showItem(id, visible) {
 }
 
 function profileHtml(variant) {
-  const isApp = variant !== "tool";
   const chevron = variant === "desktop"
     ? `<svg class="ico ico-sm" viewBox="0 0 24 24" style="width:14px;height:14px;opacity:0.7;"><polyline points="6 9 12 15 18 9"/></svg>`
     : "";
@@ -120,10 +122,10 @@ function profileHtml(variant) {
         <div class="profile-dropdown-name" id="profileDropdownName">Pengguna Terita</div>
         <div class="profile-dropdown-sub" id="profileDropdownEmail">-</div>
       </div>
-      ${isApp ? `<button class="profile-dropdown-item" id="openProfileModalBtn" type="button">
+      <button class="profile-dropdown-item" id="openProfileModalBtn" type="button">
         <svg class="ico ico-sm" viewBox="0 0 24 24">${ICONS.user}</svg>
         <span>Edit Profil</span>
-      </button>` : ""}
+      </button>
       <button class="profile-dropdown-item" id="openMembersBtn" data-nav-page="pageMembers" type="button" style="display: none;">
         <svg class="ico ico-sm" viewBox="0 0 24 24">${ICONS.users}</svg>
         <span>Anggota</span>
@@ -194,7 +196,6 @@ function desktopTopNavHtml(variant) {
       <div class="desktop-tabs" id="navDesktopTabs"></div>
     </div>
     <div class="nav-actions">
-      ${isTool ? "" : `
       <span class="net-pill" id="netStatusPill"><span class="net-pill-dot"></span>Offline</span>
       <button class="btn-sm btn-install" id="installPwaBtn" type="button">Install</button>
       <button class="btn-sm" id="switchMobileBtn" type="button" title="Beralih ke Tampilan Mobile">
@@ -207,9 +208,9 @@ function desktopTopNavHtml(variant) {
       <button class="btn-icon" id="notifBellBtn" type="button" aria-label="Notifikasi" style="position: relative;">
         <svg class="ico ico-sm" viewBox="0 0 24 24">${ICONS.bell}</svg>
         <span id="notifBadgeCount" class="notif-badge">0</span>
-      </button>`}
+      </button>
       ${themeButtonHtml()}
-      ${profileHtml(isTool ? "tool" : "desktop")}
+      ${profileHtml("desktop")}
     </div>
   </nav>`;
 }
@@ -220,9 +221,10 @@ export function initNavbar(options = {}) {
     variant: options.variant || "tool", // "mobile" | "desktop" | "tool"
     mode: options.mode || (options.variant === "tool" ? "tool" : "app"),
     active: options.active || null,
+    title: options.title || "",
     onNavigate: typeof options.onNavigate === "function" ? options.onNavigate : null,
     appUrl: typeof options.appUrl === "function" ? options.appUrl : appUrlFor,
-    visible: options.variant !== "tool",
+    visible: true,
     user: null,
     profile: null,
     isTipe1: false,
@@ -239,16 +241,30 @@ export function initNavbar(options = {}) {
 
   const isTool = state.variant === "tool";
   const isMobileVariant = state.variant === "mobile";
+  const isMobileViewport = () => Math.max(window.innerWidth || 0, document.documentElement.clientWidth || 0) < 1024;
+  let toolMobile = isTool && isMobileViewport();
+  let bottomEl = null;
+  let desktopTabsEl = null;
 
   // --- Markup awal (sinkron) supaya tombol seperti installPwaBtn & themeToggle langsung ada ---
-  const shell = isMobileVariant
-    ? `${mobileTopNavHtml()}<nav class="bottom-nav" id="appBottomNav"></nav>`
-    : `${desktopTopNavHtml(state.variant)}${isTool ? `<nav class="bottom-nav" id="appBottomNav"></nav>` : ""}`;
-  mount.innerHTML = shell;
-  if (!state.visible) mount.style.display = "none";
-
-  const bottomEl = document.getElementById("appBottomNav");
-  const desktopTabsEl = document.getElementById("navDesktopTabs");
+  // Halaman alat merender markup yang sama persis dengan app: mobileTopNavHtml saat sempit,
+  // desktopTopNavHtml saat lebar (sama seperti dashboard/desktop).
+  function renderShell() {
+    const useMobileNav = isMobileVariant || (isTool && toolMobile);
+    const shell = useMobileNav
+      ? `${mobileTopNavHtml()}<nav class="bottom-nav" id="appBottomNav"></nav>`
+      : `${desktopTopNavHtml(state.variant)}${isTool ? `<nav class="bottom-nav" id="appBottomNav"></nav>` : ""}`;
+    mount.innerHTML = shell;
+    mount.style.display = state.visible ? "" : "none";
+    bottomEl = document.getElementById("appBottomNav");
+    desktopTabsEl = document.getElementById("navDesktopTabs");
+    if (useMobileNav) setText("headerTitle", state.title || "Terita");
+    syncThemeIcon();
+    updateProfileUI();
+    applyProfileItems();
+    renderTabs();
+    updateSwitchDesktopBtn();
+  }
 
   function closeProfile() {
     document.getElementById("profileDropdown")?.classList.remove("open");
@@ -258,7 +274,7 @@ export function initNavbar(options = {}) {
     const tabs = BASE_TABS.slice();
     if (state.isTipe1) {
       for (const ft of FEATURE_TABS) {
-        if (ft.requireSection && !document.getElementById(ft.id)) continue;
+        if (ft.requireSection && !(state.mode === "tool" && ft.showOnTool) && !document.getElementById(ft.id)) continue;
         const flagValue = state.flags ? state.flags[ft.flag] : undefined;
         const enabled = flagValue === undefined ? Boolean(ft.defaultOn) : Boolean(flagValue);
         if (!enabled) continue;
@@ -311,6 +327,8 @@ export function initNavbar(options = {}) {
     btn.style.display = width >= 1024 ? "inline-flex" : "none";
   }
 
+  renderShell();
+
   function toggleTheme() {
     const next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
     document.documentElement.setAttribute("data-theme", next);
@@ -336,6 +354,15 @@ export function initNavbar(options = {}) {
 
   // --- Delegasi event (cukup satu listener) ---
   mount.addEventListener("click", (e) => {
+    const samePageLink = e.target.closest(".profile-dropdown a[href]");
+    if (samePageLink) {
+      const href = samePageLink.getAttribute("href") || "";
+      if (href && (window.location.pathname.endsWith("/" + href) || window.location.pathname.endsWith(href))) {
+        e.preventDefault();
+        closeProfile();
+        return;
+      }
+    }
     const tab = e.target.closest("[data-nav-tab]");
     if (tab) {
       handleTabClick(tab);
@@ -378,8 +405,20 @@ export function initNavbar(options = {}) {
     if (!e.target.closest("#profileMenuWrap")) closeProfile();
   });
 
+  let resizeTimer = null;
   window.addEventListener("resize", () => {
     if (isMobileVariant) updateSwitchDesktopBtn();
+    if (!isTool) return;
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => {
+      const nextMobile = isMobileViewport();
+      if (nextMobile !== toolMobile) {
+        toolMobile = nextMobile;
+        renderShell();
+      } else {
+        updateSwitchDesktopBtn();
+      }
+    }, 120);
   });
 
   // --- Auth + profil + saklar fitur ---
@@ -387,6 +426,7 @@ export function initNavbar(options = {}) {
     if (!user) {
       state.user = null;
       state.profile = null;
+      document.dispatchEvent(new CustomEvent("terita:navbar-auth", { detail: { user: null, profile: null, isTipe1: false } }));
       return;
     }
     state.user = user;
@@ -413,6 +453,7 @@ export function initNavbar(options = {}) {
     updateProfileUI();
     applyProfileItems();
     renderTabs();
+    document.dispatchEvent(new CustomEvent("terita:navbar-auth", { detail: { user: state.user, profile: state.profile, isTipe1: state.isTipe1 } }));
 
     if (state.isTipe1) {
       if (state.flagsUnsub) state.flagsUnsub();
@@ -434,12 +475,7 @@ export function initNavbar(options = {}) {
     }
   });
 
-  syncThemeIcon();
-  renderTabs();
-  applyProfileItems();
-  updateSwitchDesktopBtn();
-
-  return {
+  const api = {
     state,
     setActive(pageId) {
       state.active = pageId;
@@ -455,4 +491,8 @@ export function initNavbar(options = {}) {
       renderTabs();
     }
   };
+
+  if (isTool) initToolExtras({ navbar: api });
+
+  return api;
 }
