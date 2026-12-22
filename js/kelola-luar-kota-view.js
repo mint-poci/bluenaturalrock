@@ -2021,7 +2021,8 @@ function bindEvents() {
 
   start();
   return {
-    refresh() { subscribeData(); },
+    // Data sudah tersambung lewat listener; jangan subscribe ulang tiap pindah halaman.
+    refresh() {},
     destroy() { resetDataState(); }
   };
 }

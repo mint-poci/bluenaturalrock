@@ -1,5 +1,5 @@
 import { onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
-import { ref, onValue, update, push, set, remove, get, query, limitToLast } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
+import { ref, onValue, update, push, set, remove, get, query, limitToLast, orderByChild, equalTo } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
 import {
   SUPER_ADMIN,
   auth,
@@ -166,8 +166,12 @@ const progressLineCtrl = createProgressLineController({
 registerPwa({ installBtnId: "installPwaBtn" });
 initNetworkStatusPill();
 bindMemberAuthTypeControls();
-attachHolderAutocomplete(document.getElementById("fPemegang"), () => collectHolderSuggestions(allMembers, allTerritories));
-attachHolderAutocomplete(document.getElementById("fmPemegang"), () => collectHolderSuggestions(allMembers, allTerritories));
+const holderSuggestions = () => {
+  ensureMembers();
+  return collectHolderSuggestions(allMembers, allTerritories);
+};
+attachHolderAutocomplete(document.getElementById("fPemegang"), holderSuggestions);
+attachHolderAutocomplete(document.getElementById("fmPemegang"), holderSuggestions);
 initBrowserNotifSupport(() => getNotifSummaryCounts());
 bindDelegatedLists({
   onEditMember: (email) => window.openEditMemberModal(email),
@@ -365,7 +369,6 @@ onAuthStateChanged(auth, async (user) => {
     if (searchEl && typeof savedUi.search === "string") searchEl.value = savedUi.search;
   }
 
-  listenMembers();
   listenTerritories();
   initUpdatePasswordPrompt({
     currentProfile,
@@ -407,8 +410,10 @@ function isMyTerritory(t) {
 }
 
 // === ANGGOTA ===
-function listenMembers() {
-  onValue(ref(db, "users"), (snap) => {
+let membersUnsub = null;
+function ensureMembers() {
+  if (membersUnsub) return;
+  membersUnsub = onValue(ref(db, "users"), (snap) => {
     allMembers = snap.val() || {};
     renderMembers();
     refreshNewMemberRoleOptions();
@@ -624,7 +629,11 @@ document.getElementById("deleteEditMemberBtn")?.addEventListener("click", async 
 
 // === PETA DAERAH & BERANDA ===
 function listenTerritories() {
-  onValue(ref(db, "territories"), (snap) => {
+  // Non-Tipe 1 hanya butuh peta di KDL-nya sendiri
+  const source = (hasTipe1Access || !currentProfile?.kdl)
+    ? ref(db, "territories")
+    : query(ref(db, "territories"), orderByChild("kdl"), equalTo(currentProfile.kdl));
+  onValue(source, (snap) => {
     allTerritories = snap.val() || {};
     populateServiceYearSelect(document.getElementById("s13YearSelect"), allTerritories);
     renderHomeOverview();
@@ -1783,6 +1792,26 @@ function syncLuarKotaToggleUI() {
   if (textEl) textEl.textContent = LUAR_KOTA_LABEL;
 }
 
+function isFullMapOpen() {
+  return document.getElementById("pageFullMap")?.style.display === "block";
+}
+
+function ensureLuarKotaRecords() {
+  if (luarKotaUnsub || !luarKotaFeatureActive) return;
+  luarKotaUnsub = onValue(
+    ref(db, EVENTS_PATH),
+    (s) => {
+      const events = normalizeEvents(s.val());
+      const event = events.find((ev) => ev.date === pickEventDate(events.map((ev) => ev.date)));
+      luarKotaRecords = event ? event.daerah : [];
+      if (isFullMapOpen()) {
+        renderFullMap(false);
+      }
+    },
+    () => { luarKotaRecords = []; }
+  );
+}
+
 function initLuarKotaFeature() {
   if (luarKotaFlagsUnsub) return;
   luarKotaFlagsUnsub = onValue(
@@ -1790,28 +1819,20 @@ function initLuarKotaFeature() {
     (snap) => {
       const flags = snap.val() || {};
       const active = Boolean(flags[FEATURE_FLAG]);
-      if (active === luarKotaFeatureActive) return;
+      if (active === luarKotaFeatureActive) {
+        if (active && isFullMapOpen()) ensureLuarKotaRecords();
+        return;
+      }
       luarKotaFeatureActive = active;
       if (!active) {
         luarKotaEnabled = false;
         if (luarKotaUnsub) { luarKotaUnsub(); luarKotaUnsub = null; }
         luarKotaRecords = [];
-      } else if (!luarKotaUnsub) {
-        luarKotaUnsub = onValue(
-          ref(db, EVENTS_PATH),
-          (s) => {
-            const events = normalizeEvents(s.val());
-            const event = events.find((ev) => ev.date === pickEventDate(events.map((ev) => ev.date)));
-            luarKotaRecords = event ? event.daerah : [];
-            if (document.getElementById("pageFullMap")?.style.display === "block") {
-              renderFullMap(false);
-            }
-          },
-          () => { luarKotaRecords = []; }
-        );
+      } else if (isFullMapOpen()) {
+        ensureLuarKotaRecords();
       }
       syncLuarKotaToggleUI();
-      if (document.getElementById("pageFullMap")?.style.display === "block") {
+      if (isFullMapOpen()) {
         renderFullMap(true);
       }
     },
@@ -1819,6 +1840,7 @@ function initLuarKotaFeature() {
       // Rules belum memuat settings/fitur → fitur dianggap mati.
       luarKotaFeatureActive = false;
       luarKotaEnabled = false;
+      if (luarKotaUnsub) { luarKotaUnsub(); luarKotaUnsub = null; }
       luarKotaRecords = [];
       syncLuarKotaToggleUI();
     }
@@ -2203,7 +2225,11 @@ window.switchPage = function (pageId) {
   navbar.setActive(pageId);
 
   if (pageId === "pageBulk") renderBulkList();
-  if (pageId === "pageFullMap") setTimeout(() => renderFullMap(false), 60);
+  if (pageId === "pageMembers") ensureMembers();
+  if (pageId === "pageFullMap") {
+    if (luarKotaFeatureActive) ensureLuarKotaRecords();
+    setTimeout(() => renderFullMap(false), 60);
+  }
   if (pageId === "pageLuarKota") {
     ensureLuarKotaPage();
     setTimeout(() => luarKotaPage?.refresh(), 60);
@@ -2389,7 +2415,7 @@ document.getElementById("toggleS13LogBtn")?.addEventListener("click", () => {
 
 function listenS13Logs() {
   if (!hasTipe1Access) return;
-  onValue(ref(db, "s13_logs"), (snap) => {
+  onValue(query(ref(db, "s13_logs"), limitToLast(5)), (snap) => {
     const logs = Object.values(snap.val() || {}).sort((a, b) => (b.timestamp || "").localeCompare(a.timestamp || ""));
     const lastBarText = document.getElementById("s13LastLogText");
     const logListEl = document.getElementById("s13LogList");

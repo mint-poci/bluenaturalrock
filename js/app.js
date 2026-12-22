@@ -1,5 +1,5 @@
 import { onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
-import { ref, onValue, update, push, set, remove, get, query, limitToLast } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
+import { ref, onValue, update, push, set, remove, get, query, limitToLast, orderByChild, equalTo } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
 import {
   SUPER_ADMIN,
   auth,
@@ -173,7 +173,10 @@ document.getElementById("detailModal")?.addEventListener("click", (e) => {
   if (e.target === e.currentTarget) closeModal();
 });
 bindMemberAuthTypeControls();
-attachHolderAutocomplete(document.getElementById("fPemegang"), () => collectHolderSuggestions(allMembers, allTerritories));
+attachHolderAutocomplete(document.getElementById("fPemegang"), () => {
+  ensureMembers();
+  return collectHolderSuggestions(allMembers, allTerritories);
+});
 initBrowserNotifSupport(() => getNotifSummaryCounts());
 bindDelegatedLists({
   onEditMember: (email) => window.openEditMemberModal(email),
@@ -317,7 +320,6 @@ onAuthStateChanged(auth, async (user) => {
     if (searchEl && typeof savedUi.search === "string") searchEl.value = savedUi.search;
   }
 
-  listenMembers();
   listenTerritories();
   initUpdatePasswordPrompt({
     currentProfile,
@@ -359,8 +361,10 @@ function isMyTerritory(t) {
 }
 
 // === KELOLA ANGGOTA ===
-function listenMembers() {
-  onValue(ref(db, "users"), (snap) => {
+let membersUnsub = null;
+function ensureMembers() {
+  if (membersUnsub) return;
+  membersUnsub = onValue(ref(db, "users"), (snap) => {
     allMembers = snap.val() || {};
     renderMembers();
     refreshNewMemberRoleOptions();
@@ -597,7 +601,11 @@ document.getElementById("deleteEditMemberBtn")?.addEventListener("click", async 
 
 // === PETA DAERAH & BERANDA ===
 function listenTerritories() {
-  onValue(ref(db, "territories"), (snap) => {
+  // Non-Tipe 1 hanya butuh peta di KDL-nya sendiri
+  const source = (hasTipe1Access || !currentProfile?.kdl)
+    ? ref(db, "territories")
+    : query(ref(db, "territories"), orderByChild("kdl"), equalTo(currentProfile.kdl));
+  onValue(source, (snap) => {
     allTerritories = snap.val() || {};
     populateServiceYearSelect(document.getElementById("s13YearSelect"), allTerritories);
     renderHomeOverview();
@@ -1127,7 +1135,9 @@ window.switchPage = function (pageId) {
   };
   document.getElementById("headerTitle").textContent = titles[pageId] || "Terita";
 
+  if (pageId === "pageMembers") ensureMembers();
   if (pageId === "pageFullMap") {
+    if (luarKotaFeatureActive) ensureLuarKotaRecords();
     setTimeout(() => renderFullOverviewMap(!overviewRendered), 80);
   }
   if (pageId === "pageTerritories" && map && selectedId) {
@@ -1900,6 +1910,26 @@ function syncLuarKotaToggleUI() {
   if (textEl) textEl.textContent = LUAR_KOTA_LABEL;
 }
 
+function isFullMapOpen() {
+  return document.getElementById("pageFullMap")?.style.display === "block";
+}
+
+function ensureLuarKotaRecords() {
+  if (luarKotaUnsub || !luarKotaFeatureActive) return;
+  luarKotaUnsub = onValue(
+    ref(db, EVENTS_PATH),
+    (s) => {
+      const events = normalizeEvents(s.val());
+      const event = events.find((ev) => ev.date === pickEventDate(events.map((ev) => ev.date)));
+      luarKotaRecords = event ? event.daerah : [];
+      if (isFullMapOpen()) {
+        renderFullOverviewMap(false);
+      }
+    },
+    () => { luarKotaRecords = []; }
+  );
+}
+
 function initLuarKotaFeature() {
   if (luarKotaFlagsUnsub) return;
   luarKotaFlagsUnsub = onValue(
@@ -1907,28 +1937,20 @@ function initLuarKotaFeature() {
     (snap) => {
       const flags = snap.val() || {};
       const active = Boolean(flags[FEATURE_FLAG]);
-      if (active === luarKotaFeatureActive) return;
+      if (active === luarKotaFeatureActive) {
+        if (active && isFullMapOpen()) ensureLuarKotaRecords();
+        return;
+      }
       luarKotaFeatureActive = active;
       if (!active) {
         luarKotaEnabled = false;
         if (luarKotaUnsub) { luarKotaUnsub(); luarKotaUnsub = null; }
         luarKotaRecords = [];
-      } else if (!luarKotaUnsub) {
-        luarKotaUnsub = onValue(
-          ref(db, EVENTS_PATH),
-          (s) => {
-            const events = normalizeEvents(s.val());
-            const event = events.find((ev) => ev.date === pickEventDate(events.map((ev) => ev.date)));
-            luarKotaRecords = event ? event.daerah : [];
-            if (document.getElementById("pageFullMap")?.style.display === "block") {
-              renderFullOverviewMap(false);
-            }
-          },
-          () => { luarKotaRecords = []; }
-        );
+      } else if (isFullMapOpen()) {
+        ensureLuarKotaRecords();
       }
       syncLuarKotaToggleUI();
-      if (document.getElementById("pageFullMap")?.style.display === "block") {
+      if (isFullMapOpen()) {
         renderFullOverviewMap(true);
       }
     },
@@ -1936,6 +1958,7 @@ function initLuarKotaFeature() {
       // Rules belum memuat settings/fitur → fitur dianggap mati.
       luarKotaFeatureActive = false;
       luarKotaEnabled = false;
+      if (luarKotaUnsub) { luarKotaUnsub(); luarKotaUnsub = null; }
       luarKotaRecords = [];
       syncLuarKotaToggleUI();
     }
@@ -2165,7 +2188,7 @@ document.getElementById("toggleS13LogBtn")?.addEventListener("click", () => {
 
 function listenS13Logs() {
   if (!hasTipe1Access) return;
-  onValue(ref(db, "s13_logs"), (snap) => {
+  onValue(query(ref(db, "s13_logs"), limitToLast(5)), (snap) => {
     const raw = snap.val() || {};
     const logs = Object.values(raw).sort((a, b) => (b.timestamp || "").localeCompare(a.timestamp || ""));
     const lastBarText = document.getElementById("s13LastLogText");

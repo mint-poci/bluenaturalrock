@@ -534,7 +534,8 @@ function bindEvents() {
 
   start();
   return {
-    refresh() { loadTerritories(); },
+    // Data dimuat sekali saat halaman pertama dibuka; jangan get ulang tiap pindah.
+    refresh() {},
     destroy() {}
   };
 }
