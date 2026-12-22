@@ -131,26 +131,97 @@ export function initNetworkStatusPill() {
   if (!navigator.onLine) updateState(false);
 }
 
+const SW_UPDATE_POLL_MS = 3 * 60 * 1000;
+const SW_UPDATE_MIN_GAP_MS = 30 * 1000;
+const SW_UPDATE_FIRST_DELAY_MS = 1500;
+
+function initServiceWorkerUpdates() {
+  if (!("serviceWorker" in navigator)) return;
+
+  let registration = null;
+  let lastCheckAt = 0;
+  let promptShown = false;
+  let reloadRequested = false;
+  let reloading = false;
+  const trackedWorkers = new WeakSet();
+
+  const reloadNow = () => {
+    if (reloading) return;
+    reloading = true;
+    window.location.reload();
+  };
+
+  const promptUpdate = (worker) => {
+    if (promptShown) return;
+    promptShown = true;
+    const target = worker || registration?.waiting || null;
+    showToast("Versi baru Terita tersedia.", "info", 0, {
+      label: "Muat Ulang",
+      onClick: () => {
+        reloadRequested = true;
+        const waiting = target && (target.state === "installed" || target.state === "activating")
+          ? target
+          : registration?.waiting;
+        if (waiting) {
+          waiting.postMessage({ type: "SKIP_WAITING" });
+          setTimeout(reloadNow, 700);
+        } else {
+          reloadNow();
+        }
+      }
+    });
+  };
+
+  const trackWorker = (worker) => {
+    if (!worker || trackedWorkers.has(worker)) return;
+    trackedWorkers.add(worker);
+    const onStateChange = () => {
+      if (worker.state === "installed" && navigator.serviceWorker.controller) {
+        promptUpdate(worker);
+      }
+    };
+    onStateChange();
+    worker.addEventListener("statechange", onStateChange);
+  };
+
+  const checkForUpdate = async (force = false) => {
+    if (!registration) return;
+    const now = Date.now();
+    if (!force && now - lastCheckAt < SW_UPDATE_MIN_GAP_MS) return;
+    lastCheckAt = now;
+    try {
+      await registration.update();
+    } catch {}
+    if (registration.waiting && navigator.serviceWorker.controller) {
+      promptUpdate(registration.waiting);
+    }
+    if (registration.installing) trackWorker(registration.installing);
+  };
+
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (reloadRequested) reloadNow();
+  });
+
+  navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" }).then((reg) => {
+    registration = reg;
+    reg.addEventListener("updatefound", () => trackWorker(reg.installing));
+    if (reg.installing) trackWorker(reg.installing);
+    if (reg.waiting && navigator.serviceWorker.controller) promptUpdate(reg.waiting);
+    setTimeout(() => checkForUpdate(true), SW_UPDATE_FIRST_DELAY_MS);
+  }).catch(() => {});
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") checkForUpdate();
+  });
+  window.addEventListener("focus", () => checkForUpdate());
+  window.addEventListener("online", () => checkForUpdate());
+  setInterval(() => {
+    if (document.visibilityState === "visible") checkForUpdate();
+  }, SW_UPDATE_POLL_MS);
+}
+
 export function registerPwa({ installBtnId = "installPwaBtn" } = {}) {
-  if ("serviceWorker" in navigator) {
-    navigator.serviceWorker.register("./sw.js").then((reg) => {
-      reg.addEventListener("updatefound", () => {
-        const newWorker = reg.installing;
-        if (!newWorker) return;
-        newWorker.addEventListener("statechange", () => {
-          if (newWorker.state === "installed" && navigator.serviceWorker.controller) {
-            showToast("Pembaruan Terita tersedia.", "info", 0, {
-              label: "Muat Ulang",
-              onClick: () => {
-                newWorker.postMessage({ type: "SKIP_WAITING" });
-                window.location.reload();
-              }
-            });
-          }
-        });
-      });
-    }).catch(() => {});
-  }
+  initServiceWorkerUpdates();
 
   let deferredPrompt = null;
   const installBtn = document.getElementById(installBtnId);

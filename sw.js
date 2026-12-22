@@ -1,4 +1,4 @@
-const CACHE_NAME = "terita-shell-v12";
+const CACHE_NAME = "terita-shell-v13";
 const SHELL_ASSETS = [
   "./",
   "./index.html",
@@ -33,7 +33,9 @@ const SHELL_ASSETS = [
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME)
-      .then((cache) => cache.addAll(SHELL_ASSETS))
+      .then((cache) => cache.addAll(
+        SHELL_ASSETS.map((url) => new Request(url, { cache: "no-cache" }))
+      ))
       .catch(() => {})
   );
   self.skipWaiting();
@@ -53,6 +55,16 @@ self.addEventListener("message", (event) => {
   }
 });
 
+function fetchFresh(req) {
+  try {
+    // no-cache = revalidasi ke server (304 bila tidak berubah), jadi tidak pernah
+    // menyajikan file lama dari HTTP cache browser setelah deploy baru.
+    return fetch(req, { cache: "no-cache" });
+  } catch {
+    return fetch(req);
+  }
+}
+
 // Network-first untuk HTML & data; cache fallback agar shell tetap terbuka saat offline
 self.addEventListener("fetch", (event) => {
   const req = event.request;
@@ -61,7 +73,7 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin) return;
 
   event.respondWith(
-    fetch(req)
+    fetchFresh(req)
       .then((res) => {
         if (res && res.status === 200) {
           const copy = res.clone();
