@@ -1,0 +1,610 @@
+/* ============================================================
+   Alat Peta (Import / Hapus Peta) — section SPA #pageImportMaps.
+   Semua aturan di-scope ke .imp-page; token memetakan ke token app
+   supaya tampilan menyatu dengan halaman lain.
+   ============================================================ */
+
+.imp-page {
+  --surface: var(--card);
+  --surface-2: var(--hover);
+  --border-strong: var(--border);
+  --text-muted: var(--muted);
+  --primary-soft: rgba(37, 99, 235, 0.1);
+  --success: #10b981;
+  --success-hover: #059669;
+  --success-soft: rgba(16, 185, 129, 0.13);
+  --warning: #b45309;
+  --warning-soft: rgba(245, 158, 11, 0.14);
+  --danger: #ef4444;
+  --danger-hover: #dc2626;
+  --danger-soft: rgba(239, 68, 68, 0.1);
+  --radius: 16px;
+  --radius-sm: 10px;
+  --shadow: var(--glass-shadow);
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+html[data-theme="dark"] .imp-page {
+  --primary-soft: rgba(59, 130, 246, 0.16);
+  --success: #22c55e;
+  --success-hover: #16a34a;
+  --success-soft: rgba(34, 197, 94, 0.14);
+  --warning: #fbbf24;
+  --warning-soft: rgba(251, 191, 36, 0.14);
+  --danger: #ef4444;
+  --danger-hover: #dc2626;
+  --danger-soft: rgba(239, 68, 68, 0.14);
+}
+
+.imp-page .hidden { display: none !important; }
+
+
+    
+
+    
+
+
+
+    
+
+    /* ============ GERBANG: BOOT / LOGIN / DITOLAK ============ */
+    .imp-page .gate {
+      min-height: 100vh;
+      min-height: 100dvh;
+      display: grid;
+      place-items: center;
+      padding: 24px 16px;
+    }
+    .imp-page .gate-card {
+      width: 100%;
+      max-width: 390px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 28px 24px 24px;
+      box-shadow: var(--shadow);
+    }
+    .imp-page .gate-center { text-align: center; }
+    .imp-page .gate-mark {
+      width: 46px;
+      height: 46px;
+      border-radius: 13px;
+      background: var(--primary-soft);
+      color: var(--primary);
+      display: grid;
+      place-items: center;
+      margin-bottom: 14px;
+    }
+    .imp-page .gate-mark svg { width: 24px; height: 24px; }
+    .imp-page .gate-card h1 { font-size: 1.22rem; margin: 0 0 6px; font-weight: 700; letter-spacing: -0.02em; }
+    .imp-page .gate-sub { font-size: 0.86rem; color: var(--text-muted); margin: 0 0 18px; }
+    .imp-page .gate-card label { display: block; font-size: 0.78rem; font-weight: 600; color: var(--text-muted); margin: 12px 0 5px; }
+    .imp-page .gate-link {
+      display: block;
+      text-align: center;
+      margin-top: 14px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      text-decoration: none;
+    }
+    .imp-page .gate-link:hover { color: var(--primary); }
+    .imp-page .gate-icon {
+      width: 46px;
+      height: 46px;
+      border-radius: 50%;
+      background: var(--warning-soft);
+      color: var(--warning);
+      display: grid;
+      place-items: center;
+      margin: 0 auto 12px;
+      font-size: 1.3rem;
+      font-weight: 800;
+    }
+    .imp-page .gate-muted { font-size: 0.84rem; color: var(--text-muted); margin: 0; }
+
+    .imp-page .spinner {
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      border: 3px solid var(--border);
+      border-top-color: var(--primary);
+      margin: 0 auto 12px;
+      animation: spin 0.7s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    
+
+    /* ============ LAYOUT ============ */
+    .imp-page .container {
+      max-width: 1040px;
+      margin: 0 auto;
+      padding: 22px 16px 64px;
+    }
+
+    .imp-page .topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .imp-page .brand h1 { font-size: 1.35rem; margin: 0; font-weight: 700; letter-spacing: -0.02em; }
+    .imp-page .back-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      margin-bottom: 8px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      text-decoration: none;
+    }
+    .imp-page .back-link:hover { color: var(--primary); }
+    .imp-page .back-link svg { width: 14px; height: 14px; }
+    .imp-page .brand p { margin: 3px 0 0; font-size: 0.86rem; color: var(--text-muted); max-width: 54ch; }
+
+    .imp-page .topbar-right { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+    .imp-page .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      white-space: nowrap;
+    }
+    .imp-page .badge.is-error { color: var(--danger); border-color: rgba(220, 38, 38, 0.3); }
+
+    
+    
+    
+    
+    
+
+    /* ============ TAB ============ */
+    .imp-page .tabs {
+      display: inline-flex;
+      gap: 4px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 4px;
+      margin-bottom: 16px;
+      box-shadow: var(--shadow);
+    }
+    .imp-page .tab {
+      border: none;
+      background: transparent;
+      padding: 8px 18px;
+      border-radius: 9px;
+      font-family: inherit;
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      cursor: pointer;
+      transition: background 0.15s, color 0.15s;
+    }
+    .imp-page .tab:hover { color: var(--text); }
+    .imp-page .tab.active { background: var(--primary); color: #fff; }
+
+    /* ============ KARTU ============ */
+    .imp-page .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px;
+      box-shadow: var(--shadow);
+      margin-bottom: 16px;
+    }
+    .imp-page .card h2 {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.98rem;
+      margin: 0 0 4px;
+      font-weight: 700;
+    }
+    .imp-page .card .hint { font-size: 0.8rem; color: var(--text-muted); margin: 0 0 14px; }
+    .imp-page .step {
+      width: 22px;
+      height: 22px;
+      flex: none;
+      border-radius: 50%;
+      background: var(--primary);
+      color: #fff;
+      font-size: 0.7rem;
+      font-weight: 700;
+      display: grid;
+      place-items: center;
+    }
+    .imp-page .count-chip {
+      margin-left: auto;
+      font-size: 0.72rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      padding: 3px 10px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+
+    .imp-page .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+
+    .imp-page label { display: block; font-size: 0.8rem; font-weight: 600; color: var(--text-muted); margin-bottom: 5px; }
+
+    .imp-page select, .imp-page input[type="text"], .imp-page input[type="number"], .imp-page input[type="email"], .imp-page input[type="password"], .imp-page input[type="search"], .imp-page textarea {
+      width: 100%;
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 10px 12px;
+      font-size: 0.9rem;
+      font-family: inherit;
+      outline: none;
+      transition: border-color 0.15s, box-shadow 0.15s;
+      min-height: 42px;
+    }
+    .imp-page select:focus, .imp-page input:focus, .imp-page textarea:focus {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px var(--primary-soft);
+    }
+
+    .imp-page textarea {
+      min-height: 115px;
+      resize: vertical;
+      font-family: var(--mono);
+      font-size: 0.82rem;
+    }
+
+    .imp-page .dropzone {
+      margin-top: 10px;
+      border: 1.5px dashed var(--border-strong);
+      border-radius: var(--radius-sm);
+      padding: 16px 14px;
+      text-align: center;
+      font-size: 0.84rem;
+      color: var(--text-muted);
+      background: var(--surface-2);
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .imp-page .dropzone:hover, .imp-page .dropzone.is-dragover {
+      border-color: var(--primary);
+      background: var(--primary-soft);
+      color: var(--text);
+    }
+    .imp-page .dropzone strong { color: var(--text); }
+
+    /* ============ TOMBOL ============ */
+    .imp-page .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+
+    .imp-page .btn {
+      border: 1px solid transparent;
+      border-radius: var(--radius-sm);
+      padding: 10px 16px;
+      min-height: 42px;
+      font-family: inherit;
+      font-size: 0.88rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s, color 0.15s, border-color 0.15s, opacity 0.15s;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      white-space: nowrap;
+    }
+    .imp-page .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .imp-page .btn-sm { padding: 6px 12px; min-height: 34px; font-size: 0.78rem; border-radius: 8px; }
+    .imp-page .btn-block { width: 100%; }
+
+    .imp-page .btn-primary { background: var(--primary); color: #fff; }
+    .imp-page .btn-primary:hover:not(:disabled) { background: var(--primary-hover); }
+
+    .imp-page .btn-success { background: var(--success); color: #fff; }
+    .imp-page .btn-success:hover:not(:disabled) { background: var(--success-hover); }
+
+    .imp-page .btn-outline { background: transparent; color: var(--text); border-color: var(--border-strong); }
+    .imp-page .btn-outline:hover:not(:disabled) { background: var(--surface-2); }
+
+    .imp-page .btn-danger { background: var(--danger); color: #fff; }
+    .imp-page .btn-danger:hover:not(:disabled) { background: var(--danger-hover); }
+
+    .imp-page .btn-danger-ghost {
+      background: transparent;
+      color: var(--danger);
+      border-color: rgba(220, 38, 38, 0.3);
+    }
+    .imp-page .btn-danger-ghost:hover:not(:disabled) { background: var(--danger-soft); }
+
+    .imp-page .btn-ghost { background: transparent; color: var(--text-muted); }
+    .imp-page .btn-ghost:hover:not(:disabled) { background: var(--surface-2); color: var(--text); }
+
+    /* ============ TABEL PRATINJAU ============ */
+    .imp-page .table-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+    }
+    .imp-page .preview-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.86rem;
+    }
+    .imp-page .preview-table th, .imp-page .preview-table td {
+      padding: 9px 12px;
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+      vertical-align: middle;
+    }
+    .imp-page .preview-table th {
+      background: var(--surface-2);
+      color: var(--text-muted);
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      white-space: nowrap;
+    }
+    .imp-page .preview-table tr:last-child td { border-bottom: none; }
+    .imp-page .preview-table th:nth-child(1) { width: 44px; }
+    .imp-page .preview-table th:nth-child(2) { width: 92px; }
+    .imp-page .preview-table th:nth-child(4) { width: 140px; }
+    .imp-page .preview-table th:nth-child(5) { width: 210px; }
+    .imp-page .preview-table th:nth-child(6) { width: 78px; }
+    .imp-page .preview-table th:nth-child(7) { width: 78px; }
+    .imp-page .preview-table th:nth-child(8) { width: 82px; }
+
+    .imp-page .row-index { color: var(--text-muted); font-size: 0.78rem; font-variant-numeric: tabular-nums; }
+
+    .imp-page .cell-input {
+      width: 100%;
+      min-height: 36px;
+      padding: 6px 8px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      font-size: 0.84rem;
+      font-family: inherit;
+      outline: none;
+    }
+    .imp-page .cell-input:focus { border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-soft); }
+    .imp-page .cell-nomor { text-align: center; font-variant-numeric: tabular-nums; }
+    .imp-page .cell-url { font-family: var(--mono); font-size: 0.7rem; }
+    .imp-page .cell-url::placeholder { font-family: inherit; font-size: 0.68rem; color: var(--text-muted); opacity: 0.75; }
+
+    .imp-page .pill {
+      display: inline-block;
+      padding: 2px 9px;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-weight: 700;
+    }
+    .imp-page .pill-ok { background: var(--success-soft); color: var(--success); }
+    .imp-page .pill-err { background: var(--danger-soft); color: var(--danger); }
+
+    /* ============ DAFTAR HAPUS PETA ============ */
+    .imp-page .search-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .imp-page .search-row input { flex: 1; }
+    .imp-page .search-row .count-chip { margin-left: 0; flex: none; }
+
+    .imp-page .t-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-height: 520px;
+      overflow-y: auto;
+    }
+    .imp-page .t-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 9px 12px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      background: var(--surface-2);
+    }
+    .imp-page .t-num {
+      flex: none;
+      min-width: 50px;
+      text-align: center;
+      font-size: 0.74rem;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      color: var(--primary);
+      background: var(--primary-soft);
+      padding: 3px 8px;
+      border-radius: 7px;
+    }
+    .imp-page .t-info { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.3; }
+    .imp-page .t-name {
+      font-size: 0.85rem;
+      font-weight: 600;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .imp-page .t-sub {
+      font-size: 0.71rem;
+      color: var(--text-muted);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .imp-page .t-empty, .imp-page .t-more {
+      list-style: none;
+      padding: 14px;
+      text-align: center;
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      border: 1px dashed var(--border);
+      border-radius: var(--radius-sm);
+    }
+
+    /* ============ LOG ============ */
+    .imp-page .log {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 12px;
+      font-family: var(--mono);
+      font-size: 0.78rem;
+      max-height: 190px;
+      overflow-y: auto;
+      white-space: pre-wrap;
+      word-break: break-word;
+      color: var(--text-muted);
+    }
+
+    /* ============ MODAL ============ */
+    .imp-page .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      background: rgba(15, 23, 42, 0.55);
+      display: grid;
+      place-items: center;
+      padding: 16px;
+      backdrop-filter: blur(2px);
+    }
+    .imp-page .modal {
+      width: 100%;
+      max-width: 430px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 22px 20px 18px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.28);
+    }
+    .imp-page .modal-icon {
+      width: 42px;
+      height: 42px;
+      border-radius: 50%;
+      background: var(--danger-soft);
+      color: var(--danger);
+      display: grid;
+      place-items: center;
+      font-size: 1.2rem;
+      font-weight: 800;
+      margin-bottom: 12px;
+    }
+    .imp-page .modal h2 { font-size: 1.05rem; margin: 0 0 12px; font-weight: 700; }
+    .imp-page .modal-target {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      background: var(--surface-2);
+      margin-bottom: 12px;
+    }
+    .imp-page .modal-warn {
+      font-size: 0.8rem;
+      line-height: 1.5;
+      color: var(--warning);
+      background: var(--warning-soft);
+      border: 1px solid rgba(245, 158, 11, 0.28);
+      border-radius: var(--radius-sm);
+      padding: 10px 12px;
+      margin: 0 0 16px;
+    }
+    .imp-page .modal-actions { display: flex; gap: 10px; justify-content: flex-end; }
+    .imp-page .modal-actions .btn { flex: 1; }
+    @media (min-width: 560px) {
+      .imp-page .modal-actions .btn { flex: none; min-width: 120px; }
+    }
+
+    /* ============ TOAST ============ */
+    
+    
+    
+    
+    
+
+    /* ============ RESPONSIF ============ */
+    @media (max-width: 760px) {
+      .imp-page .container { padding: 16px 12px 48px; }
+      .imp-page .topbar { flex-direction: column; align-items: stretch; }
+      .imp-page .topbar-right { justify-content: space-between; }
+      .imp-page .brand h1 { font-size: 1.18rem; }
+      .imp-page .brand p { font-size: 0.8rem; }
+      .imp-page .grid-3 { grid-template-columns: 1fr; }
+      .imp-page .tabs { display: flex; width: 100%; }
+      .imp-page .tab { flex: 1; justify-content: center; padding: 9px 10px; }
+      .imp-page .card { padding: 14px; border-radius: 12px; }
+
+      /* tabel berubah jadi kartu per baris */
+      .imp-page .table-wrap { border: none; border-radius: 0; overflow: visible; }
+      .imp-page .preview-table, .imp-page .preview-table thead, .imp-page .preview-table tbody, .imp-page .preview-table tr, .imp-page .preview-table td {
+        display: block;
+        width: 100%;
+      }
+      .imp-page .preview-table thead { display: none; }
+      .imp-page .preview-table tr {
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        background: var(--surface-2);
+        padding: 8px 12px;
+        margin-bottom: 10px;
+      }
+      .imp-page .preview-table tr:last-child { margin-bottom: 0; }
+      .imp-page .preview-table td {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 5px 0;
+        border: none;
+        font-size: 0.84rem;
+      }
+      .imp-page .preview-table td::before {
+        content: attr(data-label);
+        flex: 0 0 72px;
+        font-size: 0.66rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: var(--text-muted);
+      }
+      .imp-page .preview-table td[data-label="No"]::before { display: none; }
+      .imp-page .preview-table td[data-label="No"] { padding-bottom: 0; }
+      .imp-page .preview-table td[data-label="Aksi"]::before { display: none; }
+      .imp-page .preview-table td[data-label="Aksi"] { justify-content: flex-end; padding-top: 8px; }
+      .imp-page .preview-table .cell-input { flex: 1; width: auto; }
+
+      .imp-page .t-list { max-height: 60vh; }
+      .imp-page .t-row { padding: 9px 10px; gap: 8px; }
+      .imp-page .t-name { font-size: 0.82rem; }
+      .imp-page .t-sub { font-size: 0.68rem; }
+      .imp-page .modal-actions { flex-direction: column-reverse; }
+      .imp-page .modal-actions .btn { width: 100%; }
+    }
+
+/* ============ MODE SPA ============ */
+#pageImportMaps .container { max-width: none; margin: 0; padding: 0.85rem 0.9rem 6.5rem; }
+@media (min-width: 1024px) { #pageImportMaps .container { padding: 1.15rem 1.5rem 1.75rem; } }
+#pageImportMaps .modal-backdrop { z-index: 1300; grid-template-columns: minmax(0, 1fr); }
+.imp-page .brand { display: block; }

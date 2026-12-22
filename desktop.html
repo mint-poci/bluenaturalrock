@@ -43,6 +43,7 @@
   <link rel="stylesheet" href="css/shared.css" />
   <link rel="stylesheet" href="css/desktop.css" />
   <link rel="stylesheet" href="css/luar-kota.css" />
+  <link rel="stylesheet" href="css/import-mymaps.css" />
 </head>
 <body>
   <div id="appBootSkeleton" class="app-boot-skeleton" aria-hidden="true">
@@ -814,6 +815,353 @@
       </div>
     </div>
   
+    </section>
+
+    <!-- HALAMAN KELOLA LUAR KOTA (khusus editor, tampil saat fitur aktif) -->
+    <section id="pageKelolaLuarKota" class="lk-page" style="display: none;">
+  <!-- ============ APLIKASI ============ -->
+  <div class="lk-wrap">
+    <header class="lk-head">
+      <div>
+        <h1><span class="lk-head-dot" aria-hidden="true"></span><span id="klTitle">Kelola Luar Kota</span></h1>
+        <p>Atur fitur, impor peta My Maps, kelola titik parkir dan titik PDL.</p>
+      </div>
+      <div class="lk-head-actions">
+        <a class="btn btn-outline btn-sm" id="klViewLink" href="dashboard.html?page=pageLuarKota">Lihat halaman Luar Kota</a>
+      </div>
+    </header>
+
+    <div class="lk-state" id="klLoading">
+      <div class="spinner" aria-hidden="true"></div>
+      <p class="gate-muted">Memuat data…</p>
+    </div>
+
+    <div class="lk-state hidden" id="klError">
+      <div class="lk-state-icon is-error" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+      </div>
+      <h2>Gagal memuat data</h2>
+      <p id="klErrorText">—</p>
+      <button class="btn btn-outline" id="klRetryBtn" type="button">Muat ulang</button>
+    </div>
+
+    <div id="klContent" class="hidden">
+      <!-- 1. SAKLAR FITUR -->
+      <section class="card kl-feature-card" id="klFeatureCard">
+        <div class="kl-feature-row">
+          <div>
+            <h2>Aktifkan fitur <span id="klFeatureName">Luar Kota</span></h2>
+            <p class="hint" style="margin:0;">Kalau dimatikan, tab dan halaman <span class="kl-feature-label">Luar Kota</span> disembunyikan dari semua pengguna. Data yang sudah tersimpan tidak terhapus.</p>
+          </div>
+          <label class="lk-switch kl-switch-lg" for="klFeatureToggle">
+            <input type="checkbox" id="klFeatureToggle" />
+            <span class="lk-switch-track" aria-hidden="true"></span>
+            <span id="klFeatureState">Nonaktif</span>
+          </label>
+        </div>
+      </section>
+
+      <!-- 2. PDL GLOBAL -->
+      <section class="card" id="klPdlCard">
+        <h2><span class="kl-dot kl-dot-pdl" aria-hidden="true"></span>Titik PDL (Global)</h2>
+        <p class="hint">Satu titik PDL dipakai untuk semua daerah aktif. Titik ini yang dikirim saat pengguna memilih &ldquo;Titik PDL&rdquo; di menu Kirim WA.</p>
+        <div id="klPdlBody"></div>
+      </section>
+
+      <!-- 3. IMPORT MY MAPS -->
+      <section class="card" id="klImportCard">
+        <h2><span class="kl-step">1</span>Import Daerah dari My Maps</h2>
+        <p class="hint">Tempel link Google My Maps (satu link = satu daerah). Di My Maps, buat folder <strong>Daerah</strong> (1 poligon), <strong>Parkir</strong> (boleh banyak titik), dan <strong>PDL</strong> (maksimal 1 titik).</p>
+        <label for="klLinksInput">Link Google My Maps (boleh lebih dari satu, pisahkan dengan baris baru)</label>
+        <textarea id="klLinksInput" placeholder="https://www.google.com/maps/d/viewer?mid=..."></textarea>
+        <div class="actions">
+          <button class="btn btn-primary" id="klFetchBtn" type="button">Ambil &amp; Periksa</button>
+          <button class="btn btn-outline" id="klClearBtn" type="button">Bersihkan</button>
+        </div>
+        <div class="kl-import-results" id="klImportResults"></div>
+      </section>
+
+      <!-- 4. DAFTAR DAERAH -->
+      <section class="card" id="klListCard">
+        <h2><span class="kl-step">2</span>Daerah Terdaftar</h2>
+        <p class="hint">Poligon daerah tidak bisa dihapus. Daerah yang sudah selesai diarsipkan (masuk riwayat) dan masih bisa dipulihkan kapan saja.</p>
+        <div class="kl-list" id="klList"></div>
+      </section>
+    </div>
+  </div>
+
+  <!-- ============ MODAL: ATUR / PINDAH PDL ============ -->
+  <div class="modal-backdrop hidden" id="pdlModal" role="dialog" aria-modal="true" aria-labelledby="pdlModalTitle">
+    <div class="modal modal-wa">
+      <div class="modal-head">
+        <h2 id="pdlModalTitle">Atur Titik PDL</h2>
+        <button type="button" class="modal-close" id="pdlClose" aria-label="Tutup">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div>
+          <label for="pdlNameInput">Nama titik PDL</label>
+          <input type="text" id="pdlNameInput" maxlength="120" placeholder="Contoh: PDL Tegal" />
+        </div>
+        <p class="wa-hint">Klik peta untuk menaruh titik PDL, atau seret marker untuk memindahkannya.</p>
+        <div class="re-map" id="pdlPickMap"></div>
+        <p class="re-status" id="pdlPickStatus">—</p>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-outline" id="pdlCancel">Batal</button>
+        <button type="button" class="btn btn-primary" id="pdlSaveBtn">Simpan PDL</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ MODAL: KELOLA TITIK PARKIR ============ -->
+  <div class="modal-backdrop hidden" id="parkirModal" role="dialog" aria-modal="true" aria-labelledby="parkirModalTitle">
+    <div class="modal modal-wa">
+      <div class="modal-head">
+        <h2 id="parkirModalTitle">Titik Parkir</h2>
+        <button type="button" class="modal-close" id="parkirClose" aria-label="Tutup">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="pk-toolbar">
+          <button type="button" class="btn btn-outline btn-sm" id="pkAddBtn">+ Tambah Titik</button>
+          <span class="wa-hint" id="pkHint">Seret marker untuk memindahkan titik. Ubah nama lewat kolom di daftar.</span>
+        </div>
+        <div class="pk-layout">
+          <div class="pk-list" id="pkList"></div>
+          <div class="pk-map" id="pkMap"></div>
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-primary" id="parkirDoneBtn">Selesai</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ MODAL: IMPORT ULANG ============ -->
+  <div class="modal-backdrop hidden" id="reimportModal" role="dialog" aria-modal="true" aria-labelledby="reimportTitle">
+    <div class="modal modal-wa">
+      <div class="modal-head">
+        <h2 id="reimportTitle">Import Ulang</h2>
+        <button type="button" class="modal-close" id="reimportClose" aria-label="Tutup">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="re-box">
+          <div>
+            <label for="reLinkInput">Link Google My Maps</label>
+            <div class="re-fetch-row">
+              <div><input type="url" id="reLinkInput" placeholder="https://www.google.com/maps/d/viewer?mid=..." /></div>
+              <button type="button" class="btn btn-primary" id="reFetchBtn">Ambil KML</button>
+            </div>
+          </div>
+          <p class="re-status" id="reStatus">Tempel link My Maps daerah ini, lalu klik Ambil KML.</p>
+
+          <div class="re-box hidden" id="rePreview">
+            <div class="re-map" id="reMap"></div>
+            <div class="re-legend">
+              <span><i class="re-lg-new"></i>Poligon baru</span>
+              <span><i class="re-lg-old"></i>Poligon lama</span>
+            </div>
+            <ul class="imp-warnings" id="reWarnings" style="margin:0;"></ul>
+
+            <label class="re-check" for="reRefreshParkir" id="reRefreshParkirWrap">
+              <input type="checkbox" id="reRefreshParkir" checked />
+              <span>
+                <span class="re-check-title">Perbarui titik parkir dari KML</span>
+                <span class="re-check-sub" id="reRefreshParkirSub">Titik parkir lama akan diganti dengan titik parkir dari KML.</span>
+              </span>
+            </label>
+
+            <label class="re-check" for="reRefreshPdl" id="reRefreshPdlWrap">
+              <input type="checkbox" id="reRefreshPdl" checked />
+              <span>
+                <span class="re-check-title">Perbarui titik PDL dari KML</span>
+                <span class="re-check-sub" id="reRefreshPdlSub">PDL global dipakai bersama semua daerah aktif.</span>
+              </span>
+            </label>
+            <p class="re-status" id="rePdlNote"></p>
+
+            <div class="re-pdl-choice hidden" id="rePdlChoice">
+              <label class="imp-radio" for="rePdlKeep">
+                <input type="radio" name="rePdlChoice" id="rePdlKeep" value="keep" checked />
+                <span id="rePdlKeepText">Tetap pakai PDL global saat ini</span>
+              </label>
+              <label class="imp-radio" for="rePdlReplace">
+                <input type="radio" name="rePdlChoice" id="rePdlReplace" value="replace" />
+                <span id="rePdlReplaceText">Ganti PDL global dengan PDL dari KML</span>
+              </label>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-outline" id="reCancel">Batal</button>
+        <button type="button" class="btn btn-success" id="reSaveBtn" disabled>Simpan Import Ulang</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ MODAL: INPUT TEKS ============ -->
+  <div class="modal-backdrop hidden" id="textModal" role="dialog" aria-modal="true" aria-labelledby="textModalTitle">
+    <div class="modal">
+      <h2 id="textModalTitle">Ubah Nama</h2>
+      <label for="textModalInput" id="textModalLabel">Nama</label>
+      <input type="text" id="textModalInput" maxlength="120" />
+      <div class="modal-actions">
+        <button type="button" class="btn btn-outline" id="textModalCancel">Batal</button>
+        <button type="button" class="btn btn-primary" id="textModalOk">Simpan</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ MODAL: KONFIRMASI ============ -->
+  <div class="modal-backdrop hidden" id="confirmModal" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
+    <div class="modal">
+      <div class="modal-icon" aria-hidden="true">!</div>
+      <h2 id="confirmTitle">Yakin?</h2>
+      <p class="modal-warn" id="confirmText">—</p>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-outline" id="confirmCancel">Batal</button>
+        <button type="button" class="btn btn-danger" id="confirmOk">Hapus</button>
+      </div>
+    </div>
+  </div>
+    </section>
+
+    <!-- HALAMAN ALAT PETA (Import / Hapus Peta, khusus Tipe 1) -->
+    <section id="pageImportMaps" class="imp-page" style="display: none;">
+  <!-- ============ APLIKASI ============ -->
+  <div class="container">
+    <header class="topbar">
+      <div class="brand">
+        <a class="back-link hidden" id="backToApp" href="dashboard.html">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+          Kembali ke Terita
+        </a>
+        <h1>Import Peta My Maps</h1>
+        <p>Ambil KML dari link Google My Maps atau file lokal, rapikan, lalu simpan aman ke Firebase.</p>
+      </div>
+      <div class="topbar-right">
+        <div class="badge" id="dbStatus">Memeriksa database…</div>
+      </div>
+    </header>
+
+    <nav class="tabs" role="tablist" aria-label="Menu alat">
+      <button class="tab active" id="tabImport" type="button" role="tab" aria-selected="true">Import Peta</button>
+      <button class="tab hidden" id="tabDelete" type="button" role="tab" aria-selected="false">Hapus Peta</button>
+    </nav>
+
+    <!-- ============ TAB IMPORT ============ -->
+    <section id="panelImport">
+      <div class="card">
+        <h2><span class="step">1</span>Konfigurasi &amp; Sumber Peta</h2>
+        <p class="hint">Atur nilai default, lalu tempel link My Maps atau pilih file KML.</p>
+
+        <div class="grid-3">
+          <div>
+            <label for="inputKdl">KDL Default</label>
+            <select id="inputKdl">
+              <option value="Pemalang">Pemalang</option>
+              <option value="Tegal Timur">Tegal Timur</option>
+              <option value="Tegal Barat">Tegal Barat</option>
+            </select>
+          </div>
+          <div>
+            <label for="inputKategori">Kategori Default</label>
+            <select id="inputKategori">
+              <option value="Umum">Umum</option>
+              <option value="Daerah Kelompok">Daerah Kelompok</option>
+              <option value="Kunjungan PW">Kunjungan PW</option>
+            </select>
+          </div>
+          <div>
+            <label for="startNomor">Mulai Nomor Peta (#)</label>
+            <input type="number" id="startNomor" value="1" min="1" />
+          </div>
+        </div>
+
+        <label for="linksInput">Tempel Link Google My Maps (pisahkan dengan koma atau baris baru)</label>
+        <textarea id="linksInput" placeholder="https://www.google.com/maps/d/edit?mid=1LgR6LN...&#10;https://www.google.com/maps/d/viewer?mid=17dEkSS..."></textarea>
+
+        <div class="dropzone" id="dropzone" role="button" tabindex="0" aria-label="Pilih atau tarik file KML">
+          Atau klik / tarik banyak file <strong>.kml</strong> ke sini (opsional jika link kena blokir CORS/akses)
+          <input type="file" id="kmlFilesInput" accept=".kml" multiple class="hidden" />
+        </div>
+
+        <div class="actions">
+          <button class="btn btn-primary" id="btnFetch" type="button">Ambil &amp; Proses Link</button>
+          <button class="btn btn-outline" id="btnClear" type="button">Bersihkan</button>
+        </div>
+      </div>
+
+      <div class="card hidden" id="previewCard">
+        <h2><span class="step">2</span>Pratinjau &amp; Edit <span class="count-chip" id="previewCount">0 siap</span></h2>
+        <p class="hint">Periksa nomor, nama, KDL, dan link My Maps sebelum masuk database. Semua bisa diedit langsung di sini.</p>
+        <div class="table-wrap">
+          <table class="preview-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Nomor</th>
+                <th>Nama Daerah</th>
+                <th>KDL</th>
+                <th>Link My Maps</th>
+                <th>Titik</th>
+                <th>Status</th>
+                <th>Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="previewBody"></tbody>
+          </table>
+        </div>
+        <div class="actions">
+          <button class="btn btn-success" id="btnUpload" type="button">Upload Semua ke Firebase (Mode Aman)</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ TAB HAPUS ============ -->
+    <section id="panelDelete" class="hidden">
+      <div class="card">
+        <h2>Hapus Peta</h2>
+        <p class="hint">Pilih peta yang ingin dihapus permanen dari database. Seluruh isi peta — koordinat, garis progres, dan riwayat — ikut terhapus.</p>
+
+        <div class="search-row">
+          <input type="search" id="deleteSearch" placeholder="Cari nomor, nama, KDL, atau pemegang…" autocomplete="off" aria-label="Cari peta" />
+          <span class="count-chip" id="deleteCount">0 peta</span>
+        </div>
+
+        <ul class="t-list" id="deleteList"></ul>
+      </div>
+    </section>
+
+    <!-- ============ LOG ============ -->
+    <div class="card">
+      <h2>Log Aktivitas</h2>
+      <div class="log" id="logBox">Siap digunakan.</div>
+    </div>
+  </div>
+
+  <!-- ============ MODAL KONFIRMASI HAPUS ============ -->
+  <div class="modal-backdrop hidden" id="deleteModal" role="dialog" aria-modal="true" aria-labelledby="deleteModalTitle">
+    <div class="modal">
+      <div class="modal-icon" aria-hidden="true">!</div>
+      <h2 id="deleteModalTitle">Hapus peta ini?</h2>
+
+      <div class="modal-target">
+        <span class="t-num" id="deleteTargetNum">#</span>
+        <span class="t-info">
+          <span class="t-name" id="deleteTargetName">—</span>
+          <span class="t-sub" id="deleteTargetMeta">—</span>
+        </span>
+      </div>
+
+      <p class="modal-warn">Tindakan ini permanen. Koordinat, garis progres, dan riwayat di dalam peta ini ikut terhapus dan tidak bisa dikembalikan.</p>
+
+      <div class="modal-actions">
+        <button class="btn btn-outline" id="deleteCancel" type="button">Batal</button>
+        <button class="btn btn-danger" id="deleteConfirm" type="button">Hapus permanen</button>
+      </div>
+    </div>
+  </div>
     </section>
 
     <!-- HALAMAN 5: BULK EDITOR -->

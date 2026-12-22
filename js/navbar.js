@@ -3,11 +3,10 @@
 // Satu sumber markup + perilaku navbar untuk:
 //   - dashboard.html (mobile app)  -> variant: "mobile"
 //   - desktop.html   (desktop app) -> variant: "desktop"
-//   - halaman alat (import-mymaps, luar-kota, kelola-luar-kota) -> variant: "tool"
 //
 // Tab fitur (Luar Kota, dan nanti KPW) muncul otomatis kalau:
 //   1) user Tipe 1, 2) saklar settings/fitur/<flag> bernilai true,
-//   3) (khusus tab in-app seperti KPW) section halamannya ada di DOM.
+//   3) section halamannya ada di DOM.
 // ============================================================
 
 import { onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
@@ -15,7 +14,6 @@ import { ref, onValue, get } from "https://www.gstatic.com/firebasejs/10.14.1/fi
 import { auth, db, SUPER_ADMIN } from "./firebase-config.js";
 import { TIPE1_LABELS, emailToKey, getInitials, escapeHtml } from "./core.js";
 import { LUAR_KOTA_LABEL, FEATURE_FLAG, FEATURE_SETTINGS_PATH, EDIT_ROLES } from "./luar-kota-core.js";
-import { initToolExtras } from "./tool-extras.js";
 
 const THEME_KEY = "theme";
 const MOON_SVG = `<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>`;
@@ -58,7 +56,6 @@ const FEATURE_TABS = [
     labelDesktop: LUAR_KOTA_LABEL,
     inApp: true,
     requireSection: true,
-    showOnTool: true,
     icon: ICONS.flag
   },
   // Slot KPW: otomatis tampil setelah halaman KPW (#pageKpw) ada di app.
@@ -130,14 +127,14 @@ function profileHtml(variant) {
         <svg class="ico ico-sm" viewBox="0 0 24 24">${ICONS.users}</svg>
         <span>Anggota</span>
       </button>
-      <a class="profile-dropdown-item" id="openImportToolMenu" href="import-mymaps.html" style="display: none; text-decoration: none;">
+      <button class="profile-dropdown-item" id="openImportToolMenu" data-nav-page="pageImportMaps" type="button" style="display: none;">
         <svg class="ico ico-sm" viewBox="0 0 24 24">${ICONS.mapTool}</svg>
         <span>Alat Peta</span>
-      </a>
-      <a class="profile-dropdown-item" id="openKelolaLuarKotaMenu" href="kelola-luar-kota.html" style="display: none; text-decoration: none;">
+      </button>
+      <button class="profile-dropdown-item" id="openKelolaLuarKotaMenu" data-nav-page="pageKelolaLuarKota" type="button" style="display: none;">
         <svg class="ico ico-sm" viewBox="0 0 24 24">${ICONS.sliders}</svg>
         <span id="openKelolaLuarKotaText">Kelola ${escapeHtml(LUAR_KOTA_LABEL)}</span>
-      </a>
+      </button>
       <div class="profile-dropdown-divider"></div>
       <button class="profile-dropdown-item danger" id="logoutBtn" data-nav-logout type="button">
         <svg class="ico ico-sm" viewBox="0 0 24 24">${ICONS.logout}</svg>
@@ -180,19 +177,14 @@ function mobileTopNavHtml() {
   </nav>`;
 }
 
-function desktopTopNavHtml(variant) {
-  const isTool = variant === "tool";
-  const brand = isTool
-    ? `<a class="brand" href="${appUrlFor("pageHome")}" style="text-decoration: none; color: inherit;">`
-    : `<div class="brand">`;
-  const brandClose = isTool ? `</a>` : `</div>`;
+function desktopTopNavHtml() {
   return `
   <nav class="top-nav" id="appTopNav">
     <div class="nav-left">
-      ${brand}
+      <div class="brand">
         <svg class="ico" viewBox="0 0 24 24">${ICONS.map}</svg>
         <span>Terita</span>
-      ${brandClose}
+      </div>
       <div class="desktop-tabs" id="navDesktopTabs"></div>
     </div>
     <div class="nav-actions">
@@ -218,8 +210,8 @@ function desktopTopNavHtml(variant) {
 export function initNavbar(options = {}) {
   const mount = document.getElementById("appNavbar");
   const state = {
-    variant: options.variant || "tool", // "mobile" | "desktop" | "tool"
-    mode: options.mode || (options.variant === "tool" ? "tool" : "app"),
+    variant: options.variant || "mobile", // "mobile" | "desktop"
+    mode: "app",
     active: options.active || null,
     title: options.title || "",
     onNavigate: typeof options.onNavigate === "function" ? options.onNavigate : null,
@@ -239,26 +231,20 @@ export function initNavbar(options = {}) {
     return { setActive() {}, setVisible() {}, refresh() {}, state };
   }
 
-  const isTool = state.variant === "tool";
   const isMobileVariant = state.variant === "mobile";
-  const isMobileViewport = () => Math.max(window.innerWidth || 0, document.documentElement.clientWidth || 0) < 1024;
-  let toolMobile = isTool && isMobileViewport();
   let bottomEl = null;
   let desktopTabsEl = null;
 
   // --- Markup awal (sinkron) supaya tombol seperti installPwaBtn & themeToggle langsung ada ---
-  // Halaman alat merender markup yang sama persis dengan app: mobileTopNavHtml saat sempit,
-  // desktopTopNavHtml saat lebar (sama seperti dashboard/desktop).
   function renderShell() {
-    const useMobileNav = isMobileVariant || (isTool && toolMobile);
-    const shell = useMobileNav
+    const shell = isMobileVariant
       ? `${mobileTopNavHtml()}<nav class="bottom-nav" id="appBottomNav"></nav>`
-      : `${desktopTopNavHtml(state.variant)}${isTool ? `<nav class="bottom-nav" id="appBottomNav"></nav>` : ""}`;
+      : desktopTopNavHtml();
     mount.innerHTML = shell;
     mount.style.display = state.visible ? "" : "none";
     bottomEl = document.getElementById("appBottomNav");
     desktopTabsEl = document.getElementById("navDesktopTabs");
-    if (useMobileNav) setText("headerTitle", state.title || "Terita");
+    if (isMobileVariant) setText("headerTitle", state.title || "Terita");
     syncThemeIcon();
     updateProfileUI();
     applyProfileItems();
@@ -274,7 +260,7 @@ export function initNavbar(options = {}) {
     const tabs = BASE_TABS.slice();
     if (state.isTipe1) {
       for (const ft of FEATURE_TABS) {
-        if (ft.requireSection && !(state.mode === "tool" && ft.showOnTool) && !document.getElementById(ft.id)) continue;
+        if (ft.requireSection && !document.getElementById(ft.id)) continue;
         const flagValue = state.flags ? state.flags[ft.flag] : undefined;
         const enabled = flagValue === undefined ? Boolean(ft.defaultOn) : Boolean(flagValue);
         if (!enabled) continue;
@@ -345,7 +331,7 @@ export function initNavbar(options = {}) {
       window.location.href = href;
       return;
     }
-    if (state.mode !== "tool" && state.onNavigate) {
+    if (state.onNavigate) {
       state.onNavigate(id);
       return;
     }
@@ -378,7 +364,7 @@ export function initNavbar(options = {}) {
     if (navPage) {
       closeProfile();
       const page = navPage.dataset.navPage;
-      if (state.mode !== "tool" && state.onNavigate) state.onNavigate(page);
+      if (state.onNavigate) state.onNavigate(page);
       else window.location.href = state.appUrl(page);
       return;
     }
@@ -405,20 +391,8 @@ export function initNavbar(options = {}) {
     if (!e.target.closest("#profileMenuWrap")) closeProfile();
   });
 
-  let resizeTimer = null;
   window.addEventListener("resize", () => {
     if (isMobileVariant) updateSwitchDesktopBtn();
-    if (!isTool) return;
-    clearTimeout(resizeTimer);
-    resizeTimer = setTimeout(() => {
-      const nextMobile = isMobileViewport();
-      if (nextMobile !== toolMobile) {
-        toolMobile = nextMobile;
-        renderShell();
-      } else {
-        updateSwitchDesktopBtn();
-      }
-    }, 120);
   });
 
   // --- Auth + profil + saklar fitur ---
@@ -426,7 +400,6 @@ export function initNavbar(options = {}) {
     if (!user) {
       state.user = null;
       state.profile = null;
-      document.dispatchEvent(new CustomEvent("terita:navbar-auth", { detail: { user: null, profile: null, isTipe1: false } }));
       return;
     }
     state.user = user;
@@ -453,7 +426,6 @@ export function initNavbar(options = {}) {
     updateProfileUI();
     applyProfileItems();
     renderTabs();
-    document.dispatchEvent(new CustomEvent("terita:navbar-auth", { detail: { user: state.user, profile: state.profile, isTipe1: state.isTipe1 } }));
 
     if (state.isTipe1) {
       if (state.flagsUnsub) state.flagsUnsub();
@@ -492,7 +464,6 @@ export function initNavbar(options = {}) {
     }
   };
 
-  if (isTool) initToolExtras({ navbar: api });
 
   return api;
 }

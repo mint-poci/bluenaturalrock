@@ -10,6 +10,8 @@ import {
 import { generateS13Pdf } from "./s13-export.js";
 import { initNavbar } from "./navbar.js";
 import { createLuarKotaPage } from "./luar-kota-view.js";
+import { createKelolaLuarKotaPage } from "./kelola-luar-kota-view.js";
+import { createImportMapsPage } from "./import-mymaps.js";
 import {
   LUAR_KOTA_LABEL,
   FEATURE_FLAG,
@@ -99,6 +101,8 @@ function canEditThisTerritory(t) {
 let allTerritories = {};
 let allMembers = {};
 let luarKotaPage = null;
+let kelolaLuarKotaPage = null;
+let importMapsPage = null;
 
 // State Filter Daftar Peta
 let activeKdlFilter = "ALL";
@@ -334,6 +338,8 @@ onAuthStateChanged(auth, async (user) => {
   const allowedBootPages = ["pageHome", "pageTerritories", "pageFullMap", "pageMembers", "pageBulk"];
   if (document.getElementById("pageKpw")) allowedBootPages.push("pageKpw");
   if (document.getElementById("pageLuarKota") && hasTipe1Access) allowedBootPages.push("pageLuarKota");
+  if (document.getElementById("pageKelolaLuarKota") && hasBulkAccess) allowedBootPages.push("pageKelolaLuarKota");
+  if (document.getElementById("pageImportMaps") && hasTipe1Access) allowedBootPages.push("pageImportMaps");
   uiReadyToPersist = true;
   if (urlParams.get("filter") === "due") {
     openFilteredList("ATTENTION");
@@ -1064,6 +1070,20 @@ document.getElementById("applyBulkBtn")?.addEventListener("click", async (e) => 
 });
 
 // === NAVIGASI HALAMAN ===
+function ensureImportMapsPage() {
+  if (!importMapsPage && hasTipe1Access && document.getElementById("pageImportMaps")) {
+    importMapsPage = createImportMapsPage({ profile: currentProfile, user: currentUser || auth.currentUser });
+  }
+  return importMapsPage;
+}
+
+function ensureKelolaLuarKotaPage() {
+  if (!kelolaLuarKotaPage && hasBulkAccess && document.getElementById("pageKelolaLuarKota")) {
+    kelolaLuarKotaPage = createKelolaLuarKotaPage({ profile: currentProfile, user: currentUser || auth.currentUser });
+  }
+  return kelolaLuarKotaPage;
+}
+
 function ensureLuarKotaPage() {
   if (!luarKotaPage && hasTipe1Access && document.getElementById("pageLuarKota")) {
     luarKotaPage = createLuarKotaPage({ profile: currentProfile, user: currentUser || auth.currentUser });
@@ -1075,12 +1095,14 @@ window.switchPage = function (pageId) {
   if (pageId === "pageMembers" && !hasTipe1Access) return;
   if (pageId === "pageKpw" && (!hasTipe1Access || !document.getElementById("pageKpw"))) return;
   if (pageId === "pageLuarKota" && (!hasTipe1Access || !document.getElementById("pageLuarKota"))) return;
+  if (pageId === "pageKelolaLuarKota" && (!hasBulkAccess || !document.getElementById("pageKelolaLuarKota"))) return;
+  if (pageId === "pageImportMaps" && (!hasTipe1Access || !document.getElementById("pageImportMaps"))) return;
   if (pageId === "pageBulk" && !hasBulkAccess) return;
 
   currentMobilePage = pageId;
   persistMobileUiState();
 
-  ["pageHome", "pageTerritories", "pageFullMap", "pageMembers", "pageKpw", "pageLuarKota", "pageBulk"].forEach(p => {
+  ["pageHome", "pageTerritories", "pageFullMap", "pageMembers", "pageKpw", "pageLuarKota", "pageKelolaLuarKota", "pageImportMaps", "pageBulk"].forEach(p => {
     const el = document.getElementById(p);
     if (!el) return;
     if (p === pageId) {
@@ -1099,6 +1121,8 @@ window.switchPage = function (pageId) {
     pageMembers: "Anggota",
     pageKpw: "Kunjungan Pengawas Wilayah",
     pageLuarKota: LUAR_KOTA_LABEL,
+    pageKelolaLuarKota: `Kelola ${LUAR_KOTA_LABEL}`,
+    pageImportMaps: "Alat Peta",
     pageBulk: "Bulk Editor"
   };
   document.getElementById("headerTitle").textContent = titles[pageId] || "Terita";
@@ -1113,6 +1137,14 @@ window.switchPage = function (pageId) {
   if (pageId === "pageLuarKota") {
     ensureLuarKotaPage();
     setTimeout(() => luarKotaPage?.refresh(), 60);
+  }
+  if (pageId === "pageKelolaLuarKota") {
+    ensureKelolaLuarKotaPage();
+    setTimeout(() => kelolaLuarKotaPage?.refresh(), 60);
+  }
+  if (pageId === "pageImportMaps") {
+    ensureImportMapsPage();
+    setTimeout(() => importMapsPage?.refresh(), 60);
   }
   updateBulkSelectionUI();
 };

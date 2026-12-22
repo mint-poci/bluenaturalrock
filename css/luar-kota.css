@@ -1199,8 +1199,12 @@ html[data-theme="dark"] .lk-page .leaflet-container .lk-pop-actions a.lk-pop-btn
   .lk-page .kl-pdl-actions .btn { flex: 1; }
 }
 
-/* ============ MODE SPA (section #pageLuarKota di dalam main app) ============ */
-#pageLuarKota .lk-wrap { max-width: none; margin: 0; padding: 0; }
+/* ============ MODE SPA (section #pageLuarKota & #pageKelolaLuarKota di main app) ============ */
+#pageLuarKota .lk-wrap,
+#pageKelolaLuarKota .lk-wrap { max-width: none; margin: 0; padding: 0; }
+#pageLuarKota .modal-backdrop,
+#pageKelolaLuarKota .modal-backdrop { grid-template-columns: minmax(0, 1fr); }
+#pageKelolaLuarKota .modal-backdrop { z-index: 1300; }
 #pageLuarKota .lk-card .btn-success {
   background: rgba(22, 163, 74, 0.1);
   color: #15803d;
@@ -1210,7 +1214,8 @@ html[data-theme="dark"] .lk-page .leaflet-container .lk-pop-actions a.lk-pop-btn
 html[data-theme="dark"] #pageLuarKota .lk-card .btn-success { color: #4ade80; }
 html[data-theme="dark"] #pageLuarKota .lk-card .btn-success:hover:not(:disabled) { background: rgba(22, 163, 74, 0.2); }
 @media (max-width: 1023px) {
-  #pageLuarKota .lk-wrap { padding: 0; }
+  #pageLuarKota .lk-wrap,
+  #pageKelolaLuarKota .lk-wrap { padding: 0; }
   #pageLuarKota .lk-map-col {
     top: 57px;
     background: var(--bg-mesh);

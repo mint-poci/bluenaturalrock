@@ -1,22 +1,15 @@
 // ============================================================
-// HALAMAN KELOLA LUAR KOTA (khusus editor)
+// HALAMAN KELOLA LUAR KOTA (section SPA #pageKelolaLuarKota, khusus editor)
 // Editor: hamba_daerah, asisten_hamba_daerah, super admin.
 // Mengatur saklar fitur, import/import ulang My Maps, titik parkir,
 // titik PDL global, rename, arsip/pulihkan, dan log aktivitas.
+// Dipanggil dari js/app.js & js/desktop.js setelah login (lazy).
 // ============================================================
 
-import { auth, db, SUPER_ADMIN } from "./firebase-config.js";
-import {
-  onAuthStateChanged,
-  signInWithEmailAndPassword,
-  signOut,
-  setPersistence,
-  browserLocalPersistence
-} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
-import { ref, onValue, get, set, update, remove, push } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
-import { emailToKey, TIPE1_LABELS, TIPE2_LABELS, escapeHtml, buildActivityEntry } from "./core.js";
-import { initNavbar } from "./navbar.js";
-import { hideBootSkeleton } from "./ui.js";
+import { db, SUPER_ADMIN } from "./firebase-config.js";
+import { ref, onValue, set, update, remove, push } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
+import { escapeHtml, buildActivityEntry } from "./core.js";
+import { showToast } from "./ui.js";
 import {
   LUAR_KOTA_LABEL,
   FEATURE_FLAG,
@@ -40,22 +33,15 @@ import {
 const DEFAULT_CENTER = [-6.9, 109.2];
 const DEFAULT_ZOOM = 10;
 
-// === ELEMEN ===
-const gateBoot = document.getElementById("gateBoot");
-const gateLogin = document.getElementById("gateLogin");
-const gateDenied = document.getElementById("gateDenied");
-const appEl = document.getElementById("app");
+export function createKelolaLuarKotaPage({ profile = null, user = null } = {}) {
+  const email = String(user?.email || profile?.email || "").toLowerCase();
+  const isSuper = email === SUPER_ADMIN;
+  const roleDaerah = profile?.role_daerah || "";
+  const roleKdl = profile?.role_kdl || "";
+  const isEditor = isLuarKotaEditor(profile, email);
 
-const loginForm = document.getElementById("loginForm");
-const loginEmail = document.getElementById("loginEmail");
-const loginPassword = document.getElementById("loginPassword");
-const loginBtn = document.getElementById("loginBtn");
-const loginError = document.getElementById("loginError");
-const deniedTitle = document.getElementById("deniedTitle");
-const deniedText = document.getElementById("deniedText");
-const btnDeniedLogout = document.getElementById("btnDeniedLogout");
-
-const klTitle = document.getElementById("klTitle");
+  // === ELEMEN ===
+  const klTitle = document.getElementById("klTitle");
 const klViewLink = document.getElementById("klViewLink");
 const klLoading = document.getElementById("klLoading");
 const klError = document.getElementById("klError");
@@ -131,12 +117,19 @@ const confirmText = document.getElementById("confirmText");
 const confirmCancel = document.getElementById("confirmCancel");
 const confirmOk = document.getElementById("confirmOk");
 
-const toastWrap = document.getElementById("toastWrap");
-
-const navbar = initNavbar({ variant: "tool", mode: "tool", active: "pageLuarKota", title: `Kelola ${LUAR_KOTA_LABEL}` });
+if (!klContent || !klTitle || !klList) {
+  return { refresh() {}, destroy() {} };
+}
 
 // === STATE ===
-let session = null;
+const session = {
+  email,
+  name: profile?.name || (email ? email.split("@")[0] : "Pengguna"),
+  roleDaerah,
+  roleKdl,
+  isSuper,
+  isEditor
+};
 let eventsBound = false;
 
 let flagUnsub = null;
@@ -193,20 +186,7 @@ let confirmCb = null;
 
 // === UTIL ===
 function toast(msg, type = "") {
-  const el = document.createElement("div");
-  el.className = "toast" + (type ? ` toast-${type}` : "");
-  el.textContent = msg;
-  toastWrap.appendChild(el);
-  setTimeout(() => el.classList.add("is-leaving"), 2600);
-  setTimeout(() => el.remove(), 3050);
-}
-
-function showGate(name) {
-  gateBoot.classList.toggle("hidden", name !== "boot");
-  gateLogin.classList.toggle("hidden", name !== "login");
-  gateDenied.classList.toggle("hidden", name !== "denied");
-  appEl.classList.toggle("hidden", name !== "app");
-  hideBootSkeleton();
+  showToast(msg, type || "info");
 }
 
 function showKlPanel(name) {
@@ -328,61 +308,6 @@ async function saveRecord(rec, { action = "", detail = "" } = {}) {
   return updated;
 }
 
-// === LOGIN / SESI ===
-function pesanLoginError(err) {
-  const code = err?.code || "";
-  if ([
-    "auth/invalid-credential",
-    "auth/wrong-password",
-    "auth/user-not-found",
-    "auth/invalid-login-credentials"
-  ].includes(code)) return "Email atau password salah.";
-  if (code === "auth/invalid-email") return "Format email tidak valid.";
-  if (code === "auth/too-many-requests") return "Terlalu banyak percobaan gagal. Tunggu beberapa saat lalu coba lagi.";
-  if (code === "auth/network-request-failed") return "Tidak ada koneksi internet.";
-  if (code === "auth/user-disabled") return "Akun ini dinonaktifkan.";
-  return err?.message || "Gagal masuk. Coba lagi.";
-}
-
-function showLoginError(msg) {
-  loginError.textContent = msg;
-  loginError.classList.remove("hidden");
-}
-
-async function handleLogin(e) {
-  e.preventDefault();
-  loginError.classList.add("hidden");
-
-  const email = loginEmail.value.trim();
-  const password = loginPassword.value;
-  if (!email || !password) {
-    showLoginError("Email dan password wajib diisi.");
-    return;
-  }
-
-  loginBtn.disabled = true;
-  loginBtn.textContent = "Memeriksa…";
-
-  try {
-    await setPersistence(auth, browserLocalPersistence).catch(() => {});
-    await signInWithEmailAndPassword(auth, email, password);
-    loginPassword.value = "";
-  } catch (err) {
-    showLoginError(pesanLoginError(err));
-    loginBtn.disabled = false;
-    loginBtn.textContent = "Masuk";
-  }
-}
-
-async function handleLogout() {
-  try {
-    await signOut(auth);
-    toastWrap.innerHTML = "";
-  } catch (err) {
-    toast("Gagal keluar: " + (err?.message || "coba lagi"), "error");
-  }
-}
-
 function resetDataState() {
   if (flagUnsub) { flagUnsub(); flagUnsub = null; }
   if (recordsUnsub) { recordsUnsub(); recordsUnsub = null; }
@@ -400,76 +325,13 @@ function resetDataState() {
   closeAllModals();
 }
 
-onAuthStateChanged(auth, async (user) => {
-  if (!user) {
-    session = null;
-    resetDataState();
-    navbar.setVisible(false);
-    loginBtn.disabled = false;
-    loginBtn.textContent = "Masuk";
-    showGate("login");
-    setTimeout(() => loginEmail.focus(), 60);
-    return;
-  }
-
-  showGate("boot");
-
-  const email = (user.email || "").toLowerCase();
-  const isSuper = email === SUPER_ADMIN;
-
-  let profile = null;
-  try {
-    const snap = await get(ref(db, `users/${emailToKey(email)}`));
-    profile = snap.exists() ? (snap.val() || {}) : null;
-  } catch (err) {
-    deniedTitle.textContent = "Gagal memeriksa akses";
-    deniedText.textContent = `Profil tidak bisa dibaca dari database (${err?.code || err?.message || "error"}). Periksa koneksi internet lalu muat ulang halaman ini.`;
-    showGate("denied");
-    return;
-  }
-
-  if (!profile && !isSuper) {
-    deniedTitle.textContent = "Akun belum terdaftar";
-    deniedText.textContent = `Email ${email} belum ada di data anggota Terita. Hubungi Hamba Daerah untuk mendaftarkannya, lalu masuk lagi.`;
-    showGate("denied");
-    return;
-  }
-
-  const roleDaerah = profile?.role_daerah || "";
-  const roleKdl = profile?.role_kdl || "";
-  const isEditor = isLuarKotaEditor(profile, email);
-
-  if (!isEditor) {
-    const label = TIPE1_LABELS[roleDaerah] || TIPE2_LABELS[roleKdl] || roleDaerah || "anggota";
-    deniedTitle.textContent = "Tidak punya akses";
-    deniedText.textContent = `Halaman kelola hanya untuk Hamba Daerah, Asisten Hamba Daerah, dan Super Admin. Akun ${email} tercatat sebagai ${label}.`;
-    showGate("denied");
-    return;
-  }
-
-  session = {
-    email,
-    name: profile?.name || email.split("@")[0],
-    roleDaerah,
-    roleKdl,
-    isSuper,
-    isEditor
-  };
-
-  enterApp();
-});
-
-function enterApp() {
+function start() {
   klTitle.textContent = `Kelola ${LUAR_KOTA_LABEL}`;
   klFeatureName.textContent = LUAR_KOTA_LABEL;
   klViewLink.textContent = `Lihat halaman ${LUAR_KOTA_LABEL}`;
   const wide = Math.max(window.innerWidth || 0, document.documentElement.clientWidth || 0) >= 1024;
   klViewLink.href = (wide ? "desktop.html" : "dashboard.html") + "?page=pageLuarKota";
   document.querySelectorAll(".kl-feature-label").forEach((el) => { el.textContent = LUAR_KOTA_LABEL; });
-  document.title = `Kelola ${LUAR_KOTA_LABEL} — Terita`;
-
-  navbar.setVisible(true);
-  showGate("app");
   bindEvents();
   subscribeData();
 }
@@ -1821,9 +1683,7 @@ function bindEvents() {
   if (eventsBound) return;
   eventsBound = true;
 
-  loginForm.addEventListener("submit", handleLogin);
-  btnDeniedLogout.addEventListener("click", handleLogout);
-  klRetryBtn.addEventListener("click", () => window.location.reload());
+  klRetryBtn.addEventListener("click", () => subscribeData());
 
   // Saklar fitur
   klFeatureToggle.addEventListener("change", handleFeatureToggle);
@@ -1979,5 +1839,9 @@ function bindEvents() {
   });
 }
 
-// Form login harus sudah aktif sebelum sesi ada
-bindEvents();
+  start();
+  return {
+    refresh() { subscribeData(); },
+    destroy() { resetDataState(); }
+  };
+}
