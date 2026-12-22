@@ -688,7 +688,7 @@ export function buildTerritoryListSubText(t, searchQuery = "") {
 export function syncFullMapLegend(legendEl, colorMode = "status", { hasTipe1Access = true, userKdl = "", showLuarKota = false, luarKotaLabel = "Luar Kota" } = {}) {
   if (!legendEl) return;
   const luarKotaLegend = showLuarKota
-    ? `<span class="legend-luar-kota"><i style="background: #7c3aed;"></i> ${escapeHtml(luarKotaLabel)}</span>`
+    ? `<span class="legend-luar-kota"><i style="background: #2563eb;"></i> ${escapeHtml(luarKotaLabel)}</span>`
     : "";
   if (colorMode === "print") {
     if (hasTipe1Access) {

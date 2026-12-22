@@ -438,7 +438,7 @@ export function createLuarKotaPage({ profile = null, user = null } = {}) {
       const rec = records.find((r) => r.id === id);
       if (!rec || rec.status === STATUS_RIWAYAT) return;
       if (id === selectedId) {
-        entry.poly.setStyle({ weight: 3.5, color: "#6d28d9", fillOpacity: 0.34 });
+        entry.poly.setStyle({ weight: 3.5, color: "#1d4ed8", fillOpacity: 0.34 });
         entry.poly.bringToFront();
       } else {
         entry.poly.setStyle({

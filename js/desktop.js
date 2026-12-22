@@ -1923,7 +1923,7 @@ function renderFullMap(shouldRefit = false) {
         interactive: false
       });
       poly.bindPopup(
-        `<strong>${escapeHtml(rec.nama)}</strong><br>Daerah ${escapeHtml(LUAR_KOTA_LABEL)}<br><a href="desktop.html?page=pageLuarKota" style="color:#7c3aed;font-weight:700;text-decoration:underline;">Buka halaman ${escapeHtml(LUAR_KOTA_LABEL)}</a>`
+        `<strong>${escapeHtml(rec.nama)}</strong><br>Daerah ${escapeHtml(LUAR_KOTA_LABEL)}<br><a href="desktop.html?page=pageLuarKota" style="color:var(--primary);font-weight:700;text-decoration:underline;">Buka halaman ${escapeHtml(LUAR_KOTA_LABEL)}</a>`
       );
       poly.addTo(fullMapLuarKotaGroup);
       boundsList.push(poly.getBounds());

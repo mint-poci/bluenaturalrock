@@ -50,17 +50,6 @@ const deleteCancel = document.getElementById('deleteCancel');
 const deleteConfirm = document.getElementById('deleteConfirm');
 
 const logBox = document.getElementById('logBox');
-const backToApp = document.getElementById('backToApp');
-
-// Tautan kembali mengikuti halaman mana yang dipakai di ukuran layar ini
-function appHomeUrl() {
-  return window.innerWidth >= 1024 ? 'desktop.html' : 'dashboard.html';
-}
-if (backToApp) {
-  backToApp.href = appHomeUrl();
-  window.addEventListener('resize', () => { backToApp.href = appHomeUrl(); });
-}
-
 if (!dbStatus || !panelImport || !deleteList) {
   return { refresh() {}, destroy() {} };
 }

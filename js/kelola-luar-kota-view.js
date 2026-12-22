@@ -328,7 +328,7 @@ function resetDataState() {
 function start() {
   klTitle.textContent = `Kelola ${LUAR_KOTA_LABEL}`;
   klFeatureName.textContent = LUAR_KOTA_LABEL;
-  klViewLink.textContent = `Lihat halaman ${LUAR_KOTA_LABEL}`;
+  klViewLink.textContent = `Lihat ${LUAR_KOTA_LABEL}`;
   const wide = Math.max(window.innerWidth || 0, document.documentElement.clientWidth || 0) >= 1024;
   klViewLink.href = (wide ? "desktop.html" : "dashboard.html") + "?page=pageLuarKota";
   document.querySelectorAll(".kl-feature-label").forEach((el) => { el.textContent = LUAR_KOTA_LABEL; });
@@ -445,8 +445,8 @@ async function handleFeatureToggle() {
 // === KARTU PDL GLOBAL ===
 function renderPdlCard() {
   if (!globalPdl) {
-    klPdlBody.innerHTML = `<div class="lk-empty">Belum ada titik PDL global. Titik PDL dipakai bersama oleh semua daerah aktif.
-      <br><button type="button" class="btn btn-primary btn-sm" data-pdl-action="set">Atur Titik PDL</button></div>`;
+    klPdlBody.innerHTML = `<div class="lk-empty">Belum ada titik PDL.
+      <br><button type="button" class="btn btn-primary btn-sm" data-pdl-action="set">Atur PDL</button></div>`;
     return;
   }
   klPdlBody.innerHTML = `<div class="kl-pdl-row">
@@ -471,15 +471,15 @@ function handlePdlAction(action) {
   if (!globalPdl) return;
   if (action === "rename") {
     openTextModal({
-      title: "Ubah Nama Titik PDL",
-      label: "Nama titik PDL",
+      title: "Ubah Nama PDL",
+      label: "Nama",
       value: globalPdl.nama,
       maxLength: MAX_NAME_LENGTH,
       onSave: async (val) => {
         if (val === globalPdl.nama) return true;
         await set(ref(db, PDL_PATH), { nama: val, lat: globalPdl.lat, lng: globalPdl.lng });
         logAudit(`Ubah Nama PDL ${LUAR_KOTA_LABEL}`, {}, `PDL: ${val}`);
-        toast("Nama titik PDL diperbarui.", "success");
+        toast("Nama PDL diperbarui.", "success");
         return true;
       }
     });
@@ -487,14 +487,14 @@ function handlePdlAction(action) {
   }
   if (action === "delete") {
     openConfirm({
-      title: "Hapus titik PDL global?",
-      text: "Titik PDL global akan dihapus. Daerah aktif tidak menampilkan titik PDL sampai diatur lagi. Riwayat tetap memakai snapshot PDL masing-masing.",
-      okText: "Hapus PDL",
+      title: "Hapus titik PDL?",
+      text: "Titik PDL akan dihapus.",
+      okText: "Hapus",
       okClass: "btn-danger",
       onConfirm: async () => {
         await remove(ref(db, PDL_PATH));
-        logAudit(`Hapus PDL ${LUAR_KOTA_LABEL}`, {}, "Titik PDL global dihapus.");
-        toast("Titik PDL global dihapus.", "success");
+        logAudit(`Hapus PDL ${LUAR_KOTA_LABEL}`, {}, "Titik PDL dihapus.");
+        toast("Titik PDL dihapus.", "success");
       }
     });
   }
@@ -516,7 +516,7 @@ function initPdlMap() {
 function updatePdlPickStatus() {
   pdlPickStatus.textContent = pdlPick
     ? `Titik dipilih: ${formatCoord(pdlPick.lat, pdlPick.lng)}`
-    : "Belum ada titik dipilih. Klik peta untuk memilih lokasi.";
+    : "Klik peta untuk memilih lokasi.";
 }
 
 function renderPdlMarker() {
@@ -550,10 +550,10 @@ function fitPdlMap() {
 function openPdlModal() {
   pdlModalOpen = true;
   pdlPick = globalPdl ? { lat: globalPdl.lat, lng: globalPdl.lng } : null;
-  pdlModalTitle.textContent = globalPdl ? "Pindah Titik PDL" : "Atur Titik PDL";
+  pdlModalTitle.textContent = globalPdl ? "Pindah PDL" : "Atur PDL";
   pdlNameInput.value = globalPdl?.nama || "PDL";
   pdlSaveBtn.disabled = !pdlPick;
-  pdlSaveBtn.textContent = "Simpan PDL";
+  pdlSaveBtn.textContent = "Simpan";
   pdlModal.classList.remove("hidden");
   initPdlMap();
   requestAnimationFrame(() => {
@@ -569,7 +569,7 @@ function closePdlModal() {
   pdlModalOpen = false;
   pdlModal.classList.add("hidden");
   pdlSaveBtn.disabled = false;
-  pdlSaveBtn.textContent = "Simpan PDL";
+  pdlSaveBtn.textContent = "Simpan";
 }
 
 async function savePdl() {
@@ -600,7 +600,7 @@ async function savePdl() {
     toast(`Gagal menyimpan PDL: ${err?.message || "coba lagi"}`, "error");
   } finally {
     pdlSaveBtn.disabled = false;
-    pdlSaveBtn.textContent = "Simpan PDL";
+    pdlSaveBtn.textContent = "Simpan";
   }
 }
 
@@ -673,9 +673,7 @@ function handleRecAction(rec, action) {
     const snap = globalPdl ? { nama: globalPdl.nama, lat: globalPdl.lat, lng: globalPdl.lng } : null;
     openConfirm({
       title: "Arsipkan daerah ini?",
-      text: snap
-        ? `Daerah "${rec.nama}" akan masuk riwayat dan hilang dari daftar aktif. Titik PDL saat ini (${snap.nama}) disimpan sebagai snapshot untuk riwayat. Poligon dan titik parkir tetap tersimpan dan bisa dipulihkan.`
-        : `Daerah "${rec.nama}" akan masuk riwayat dan hilang dari daftar aktif. Belum ada titik PDL global, jadi riwayat tidak menampilkan titik PDL. Poligon dan titik parkir tetap tersimpan dan bisa dipulihkan.`,
+      text: `Daerah "${rec.nama}" akan masuk riwayat.`,
       okText: "Arsipkan",
       okClass: "btn-primary",
       onConfirm: async () => {
@@ -687,7 +685,7 @@ function handleRecAction(rec, action) {
         };
         await saveRecord(updated, {
           action: `Arsipkan Daerah ${LUAR_KOTA_LABEL}`,
-          detail: snap ? `Snapshot PDL: ${snap.nama}` : "Tanpa PDL global."
+          detail: snap ? `PDL: ${snap.nama}` : "Tanpa PDL."
         });
         toast(`Daerah "${rec.nama}" diarsipkan.`, "success");
       }
@@ -723,8 +721,8 @@ function updatePkAddBtn() {
   pkAddBtn.classList.toggle("is-active", pk.addMode);
   pkAddBtn.textContent = pk.addMode ? "Selesai Menambah" : "+ Tambah Titik";
   pkHint.textContent = pk.addMode
-    ? "Mode tambah aktif: klik peta untuk menambah titik parkir. Tekan tombol lagi untuk berhenti."
-    : "Seret marker untuk memindahkan titik. Ubah nama lewat kolom di daftar.";
+    ? "Klik peta untuk menambah titik."
+    : "Seret marker untuk memindahkan titik.";
   pkMapEl.classList.toggle("is-adding", pk.addMode);
 }
 
@@ -751,7 +749,7 @@ function syncParkirView() {
 
   if (rec.parkir.length === 0) {
     pkList.innerHTML = `<div class="lk-empty">Belum ada titik parkir.${
-      pk.addMode ? " Klik peta untuk menambah titik." : " Tekan + Tambah Titik lalu klik peta."
+      pk.addMode ? " Klik peta untuk menambah titik." : " Tekan + Tambah Titik."
     }</div>`;
   } else {
     pkList.innerHTML = rec.parkir.map((p) => `<div class="pk-row" data-pid="${escapeHtml(p.id)}">
@@ -782,7 +780,7 @@ function syncParkirView() {
       keyboard: false,
       zIndexOffset: -100
     })
-      .bindTooltip(`PDL global: ${escapeHtml(globalPdl.nama)}`, { direction: "top", offset: [0, -14] })
+      .bindTooltip(`PDL: ${escapeHtml(globalPdl.nama)}`, { direction: "top", offset: [0, -14] })
       .addTo(pk.layer);
   }
 
@@ -965,20 +963,20 @@ function importPdlNotesHtml(item) {
   const pdl = item.parsed.pdl;
   if (!pdl) {
     if (globalPdl) {
-      return `<div class="imp-note">KML tidak punya titik PDL; daerah ini akan memakai PDL global (<strong>${escapeHtml(globalPdl.nama)}</strong>).</div>`;
+      return `<div class="imp-note">Pakai PDL: <strong>${escapeHtml(globalPdl.nama)}</strong>.</div>`;
     }
-    return `<div class="imp-note is-warn">Belum ada titik PDL, baik di KML maupun global. Atur nanti di kartu <strong>Titik PDL</strong>.</div>`;
+    return `<div class="imp-note is-warn">Belum ada titik PDL. Atur di kartu <strong>Titik PDL</strong>.</div>`;
   }
   if (!globalPdl) {
-    return `<div class="imp-note">PDL global belum ada, jadi akan diatur dari KML ini: <strong>${escapeHtml(pdl.nama)}</strong> (${escapeHtml(formatCoord(pdl.lat, pdl.lng))}).</div>`;
+    return `<div class="imp-note">Atur PDL dari peta: <strong>${escapeHtml(pdl.nama)}</strong> (${escapeHtml(formatCoord(pdl.lat, pdl.lng))}).</div>`;
   }
   if (samePoint(globalPdl, pdl)) {
-    return `<div class="imp-note">Titik PDL di KML sama dengan PDL global saat ini (<strong>${escapeHtml(globalPdl.nama)}</strong>).</div>`;
+    return `<div class="imp-note">PDL sama (<strong>${escapeHtml(globalPdl.nama)}</strong>).</div>`;
   }
-  return `<div class="imp-note is-warn">Titik PDL di KML (<strong>${escapeHtml(pdl.nama)}</strong>) berbeda dengan PDL global saat ini (<strong>${escapeHtml(globalPdl.nama)}</strong>). Pilih yang dipakai:</div>
+  return `<div class="imp-note is-warn">PDL berbeda. Pilih yang dipakai:</div>
     <div class="imp-pdl-choice">
-      <label class="imp-radio"><input type="radio" name="impPdl_${item.id}" value="keep" ${item.pdlChoice !== "replace" ? "checked" : ""} /><span>Tetap pakai PDL global saat ini (${escapeHtml(globalPdl.nama)} — ${escapeHtml(formatCoord(globalPdl.lat, globalPdl.lng))})</span></label>
-      <label class="imp-radio"><input type="radio" name="impPdl_${item.id}" value="replace" ${item.pdlChoice === "replace" ? "checked" : ""} /><span>Ganti PDL global dengan PDL dari KML (${escapeHtml(pdl.nama)} — ${escapeHtml(formatCoord(pdl.lat, pdl.lng))})</span></label>
+      <label class="imp-radio"><input type="radio" name="impPdl_${item.id}" value="keep" ${item.pdlChoice !== "replace" ? "checked" : ""} /><span>Pakai PDL saat ini (${escapeHtml(globalPdl.nama)} — ${escapeHtml(formatCoord(globalPdl.lat, globalPdl.lng))})</span></label>
+      <label class="imp-radio"><input type="radio" name="impPdl_${item.id}" value="replace" ${item.pdlChoice === "replace" ? "checked" : ""} /><span>Ganti PDL (${escapeHtml(pdl.nama)} — ${escapeHtml(formatCoord(pdl.lat, pdl.lng))})</span></label>
     </div>`;
 }
 
@@ -1236,7 +1234,7 @@ async function saveNewImport(item) {
     if (Object.keys(parkir).length > 0) record.parkir = parkir;
 
     const updates = { [`${ROOT_PATH}/${newKey}`]: record };
-    let pdlNote = "Tanpa PDL di KML.";
+    let pdlNote = "Tanpa PDL.";
     if (item.parsed.pdl) {
       const pdl = {
         nama: item.parsed.pdl.nama || "PDL",
@@ -1245,16 +1243,16 @@ async function saveNewImport(item) {
       };
       if (!globalPdl) {
         updates[PDL_PATH] = pdl;
-        pdlNote = "PDL global diatur dari KML.";
+        pdlNote = "PDL diatur dari peta.";
       } else if (!samePoint(globalPdl, pdl)) {
         if (item.pdlChoice === "replace") {
           updates[PDL_PATH] = pdl;
-          pdlNote = "PDL global diganti dari KML.";
+          pdlNote = "PDL diganti dari peta.";
         } else {
-          pdlNote = "PDL global dipertahankan.";
+          pdlNote = "PDL dipertahankan.";
         }
       } else {
-        pdlNote = "PDL global sama.";
+        pdlNote = "PDL sama.";
       }
     }
 
@@ -1297,16 +1295,16 @@ function openReimportModal(recId) {
 
   reimportTitle.textContent = `Import Ulang — ${rec.nama}`;
   reLinkInput.value = rec.mymaps_url || "";
-  setReStatus("Tempel link My Maps daerah ini, lalu klik Ambil KML.");
+  setReStatus("Tempel link My Maps.");
   rePreview.classList.add("hidden");
   reWarnings.innerHTML = "";
   rePdlChoice.classList.add("hidden");
   rePdlNote.textContent = "";
   rePdlNote.className = "re-status";
   reSaveBtn.disabled = true;
-  reSaveBtn.textContent = "Simpan Import Ulang";
+  reSaveBtn.textContent = "Simpan";
   reFetchBtn.disabled = false;
-  reFetchBtn.textContent = "Ambil KML";
+  reFetchBtn.textContent = "Ambil";
   reimportModal.classList.remove("hidden");
 }
 
@@ -1327,15 +1325,15 @@ function updateRePdlChoiceVisibility() {
   const conflict = globalPdl && !samePoint(globalPdl, parsed.pdl);
   if (conflict) {
     if (checked) {
-      rePdlNote.textContent = "Titik PDL di KML berbeda dengan PDL global saat ini. Pilih salah satu:";
+      rePdlNote.textContent = "PDL berbeda. Pilih yang dipakai:";
       rePdlNote.className = "re-status";
       rePdlChoice.classList.remove("hidden");
-      rePdlKeepText.textContent = `Tetap pakai PDL global saat ini (${globalPdl.nama} — ${formatCoord(globalPdl.lat, globalPdl.lng)})`;
-      rePdlReplaceText.textContent = `Ganti PDL global dengan PDL dari KML (${parsed.pdl.nama} — ${formatCoord(parsed.pdl.lat, parsed.pdl.lng)})`;
+      rePdlKeepText.textContent = `Pakai PDL saat ini (${globalPdl.nama} — ${formatCoord(globalPdl.lat, globalPdl.lng)})`;
+      rePdlReplaceText.textContent = `Ganti PDL (${parsed.pdl.nama} — ${formatCoord(parsed.pdl.lat, parsed.pdl.lng)})`;
       rePdlKeep.checked = re.pdlChoice !== "replace";
       rePdlReplace.checked = re.pdlChoice === "replace";
     } else {
-      rePdlNote.textContent = `PDL global tetap (${globalPdl.nama}); tidak diperbarui dari KML.`;
+      rePdlNote.textContent = `Pakai PDL (${globalPdl.nama}).`;
       rePdlNote.className = "re-status";
       rePdlChoice.classList.add("hidden");
     }
@@ -1343,13 +1341,13 @@ function updateRePdlChoiceVisibility() {
   }
   if (!globalPdl) {
     rePdlNote.textContent = checked
-      ? "PDL global belum ada, jadi akan diatur dari KML ini."
-      : "PDL global tidak diubah.";
+      ? "Atur PDL dari peta ini."
+      : "PDL tidak diubah.";
     rePdlNote.className = "re-status" + (checked ? " is-ok" : "");
   } else {
     rePdlNote.textContent = checked
-      ? `Titik PDL di KML sama dengan PDL global saat ini (${globalPdl.nama}).`
-      : "PDL global tidak diubah.";
+      ? `PDL sama (${globalPdl.nama}).`
+      : "PDL tidak diubah.";
     rePdlNote.className = "re-status" + (checked ? " is-ok" : "");
   }
   rePdlChoice.classList.add("hidden");
@@ -1427,13 +1425,13 @@ function renderReimportPreview() {
     reRefreshParkir.checked = false;
     reRefreshParkir.disabled = true;
     reRefreshParkirWrap.classList.add("is-disabled");
-    reRefreshParkirSub.textContent = "KML ini tidak berisi titik parkir; titik parkir lama tidak diubah.";
+    reRefreshParkirSub.textContent = "Tidak ada titik parkir.";
   } else {
     re.refreshParkir = true;
     reRefreshParkir.disabled = false;
     reRefreshParkirWrap.classList.remove("is-disabled");
     reRefreshParkir.checked = true;
-    reRefreshParkirSub.textContent = `Titik parkir lama akan diganti dengan ${parsed.parkir.length} titik parkir dari KML. Kosongkan centang kalau hanya ingin memperbaiki poligon.`;
+    reRefreshParkirSub.textContent = `${parsed.parkir.length} titik parkir dari peta.`;
   }
 
   const pdl = parsed.pdl;
@@ -1442,17 +1440,17 @@ function renderReimportPreview() {
     reRefreshPdl.checked = false;
     reRefreshPdl.disabled = true;
     reRefreshPdlWrap.classList.add("is-disabled");
-    reRefreshPdlSub.textContent = "KML ini tidak punya titik PDL; PDL global tidak berubah.";
+    reRefreshPdlSub.textContent = "Peta ini tidak punya PDL.";
     rePdlNote.textContent = globalPdl
-      ? `KML ini tidak punya titik PDL; PDL global tetap (${globalPdl.nama}).`
-      : "KML ini tidak punya titik PDL dan PDL global belum ada.";
+      ? `Peta ini tidak punya PDL; pakai (${globalPdl.nama}).`
+      : "Peta ini tidak punya PDL.";
     rePdlNote.className = "re-status";
   } else {
     re.refreshPdl = true;
     reRefreshPdl.disabled = false;
     reRefreshPdlWrap.classList.remove("is-disabled");
     reRefreshPdl.checked = true;
-    reRefreshPdlSub.textContent = `PDL di KML: ${pdl.nama} (${formatCoord(pdl.lat, pdl.lng)}).`;
+    reRefreshPdlSub.textContent = `${pdl.nama} (${formatCoord(pdl.lat, pdl.lng)}).`;
   }
 
   updateRePdlChoiceVisibility();
@@ -1510,7 +1508,7 @@ async function handleReimportFetch() {
     setReStatus(err?.message || "Gagal mengambil KML.", "error");
   } finally {
     reFetchBtn.disabled = false;
-    reFetchBtn.textContent = "Ambil KML";
+    reFetchBtn.textContent = "Ambil";
   }
 }
 
@@ -1556,16 +1554,16 @@ async function saveReimport() {
       };
       if (!globalPdl) {
         updates[PDL_PATH] = pdl;
-        pdlNote = "PDL global diatur dari KML";
+        pdlNote = "PDL diatur dari peta";
       } else if (!samePoint(globalPdl, pdl)) {
         if (re.pdlChoice === "replace") {
           updates[PDL_PATH] = pdl;
-          pdlNote = "PDL global diganti dari KML";
+          pdlNote = "PDL diganti dari peta";
         } else {
-          pdlNote = "PDL global tetap";
+          pdlNote = "PDL tetap";
         }
       } else {
-        pdlNote = "PDL global sama";
+        pdlNote = "PDL sama";
       }
     } else if (!parsed.pdl) {
       pdlNote = "KML tanpa PDL";
@@ -1584,7 +1582,7 @@ async function saveReimport() {
   } finally {
     re.busy = false;
     reSaveBtn.disabled = !re.parsed;
-    reSaveBtn.textContent = "Simpan Import Ulang";
+    reSaveBtn.textContent = "Simpan";
   }
 }
 

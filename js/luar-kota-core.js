@@ -19,7 +19,7 @@ export const MAX_NAME_LENGTH = 120;
 export const MAX_POINT_NAME_LENGTH = 80;
 
 export const LUAR_KOTA_COLORS = {
-  daerah: "#7c3aed",
+  daerah: "#2563eb",
   daerahFill: 0.22,
   parkir: "#0ea5e9",
   pdl: "#f97316"

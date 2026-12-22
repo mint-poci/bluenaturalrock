@@ -2043,7 +2043,7 @@ function renderFullOverviewMap(shouldFit = true) {
         interactive: false
       });
       poly.bindPopup(
-        `<strong>${escapeHtml(rec.nama)}</strong><br>Daerah ${escapeHtml(LUAR_KOTA_LABEL)}<br><a href="dashboard.html?page=pageLuarKota" style="color:#7c3aed;font-weight:700;text-decoration:underline;">Buka halaman ${escapeHtml(LUAR_KOTA_LABEL)}</a>`
+        `<strong>${escapeHtml(rec.nama)}</strong><br>Daerah ${escapeHtml(LUAR_KOTA_LABEL)}<br><a href="dashboard.html?page=pageLuarKota" style="color:var(--primary);font-weight:700;text-decoration:underline;">Buka halaman ${escapeHtml(LUAR_KOTA_LABEL)}</a>`
       );
       luarKotaLayers.push(poly);
       boundsList.push(poly.getBounds());

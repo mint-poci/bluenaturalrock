@@ -459,10 +459,9 @@
     <header class="lk-head">
       <div>
         <h1><span class="lk-head-dot" aria-hidden="true"></span><span id="klTitle">Kelola Luar Kota</span></h1>
-        <p>Atur fitur, impor peta My Maps, kelola titik parkir dan titik PDL.</p>
       </div>
       <div class="lk-head-actions">
-        <a class="btn btn-outline btn-sm" id="klViewLink" href="dashboard.html?page=pageLuarKota">Lihat halaman Luar Kota</a>
+        <a class="btn btn-outline btn-sm" id="klViewLink" href="dashboard.html?page=pageLuarKota">Lihat Luar Kota</a>
       </div>
     </header>
 
@@ -485,8 +484,7 @@
       <section class="card kl-feature-card" id="klFeatureCard">
         <div class="kl-feature-row">
           <div>
-            <h2>Aktifkan fitur <span id="klFeatureName">Luar Kota</span></h2>
-            <p class="hint" style="margin:0;">Kalau dimatikan, tab dan halaman <span class="kl-feature-label">Luar Kota</span> disembunyikan dari semua pengguna. Data yang sudah tersimpan tidak terhapus.</p>
+            <h2>Aktifkan <span id="klFeatureName">Luar Kota</span></h2>
           </div>
           <label class="lk-switch kl-switch-lg" for="klFeatureToggle">
             <input type="checkbox" id="klFeatureToggle" />
@@ -498,19 +496,17 @@
 
       <!-- 2. PDL GLOBAL -->
       <section class="card" id="klPdlCard">
-        <h2><span class="kl-dot kl-dot-pdl" aria-hidden="true"></span>Titik PDL (Global)</h2>
-        <p class="hint">Satu titik PDL dipakai untuk semua daerah aktif. Titik ini yang dikirim saat pengguna memilih &ldquo;Titik PDL&rdquo; di menu Kirim WA.</p>
+        <h2><span class="kl-dot kl-dot-pdl" aria-hidden="true"></span>Titik PDL</h2>
         <div id="klPdlBody"></div>
       </section>
 
       <!-- 3. IMPORT MY MAPS -->
       <section class="card" id="klImportCard">
-        <h2><span class="kl-step">1</span>Import Daerah dari My Maps</h2>
-        <p class="hint">Tempel link Google My Maps (satu link = satu daerah). Di My Maps, buat folder <strong>Daerah</strong> (1 poligon), <strong>Parkir</strong> (boleh banyak titik), dan <strong>PDL</strong> (maksimal 1 titik).</p>
-        <label for="klLinksInput">Link Google My Maps (boleh lebih dari satu, pisahkan dengan baris baru)</label>
+        <h2>Import Daerah</h2>
+        <label for="klLinksInput">Link My Maps</label>
         <textarea id="klLinksInput" placeholder="https://www.google.com/maps/d/viewer?mid=..."></textarea>
         <div class="actions">
-          <button class="btn btn-primary" id="klFetchBtn" type="button">Ambil &amp; Periksa</button>
+          <button class="btn btn-primary" id="klFetchBtn" type="button">Ambil</button>
           <button class="btn btn-outline" id="klClearBtn" type="button">Bersihkan</button>
         </div>
         <div class="kl-import-results" id="klImportResults"></div>
@@ -518,8 +514,7 @@
 
       <!-- 4. DAFTAR DAERAH -->
       <section class="card" id="klListCard">
-        <h2><span class="kl-step">2</span>Daerah Terdaftar</h2>
-        <p class="hint">Poligon daerah tidak bisa dihapus. Daerah yang sudah selesai diarsipkan (masuk riwayat) dan masih bisa dipulihkan kapan saja.</p>
+        <h2>Daerah Terdaftar</h2>
         <div class="kl-list" id="klList"></div>
       </section>
     </div>
@@ -534,10 +529,10 @@
       </div>
       <div class="modal-body">
         <div>
-          <label for="pdlNameInput">Nama titik PDL</label>
+          <label for="pdlNameInput">Nama</label>
           <input type="text" id="pdlNameInput" maxlength="120" placeholder="Contoh: PDL Tegal" />
         </div>
-        <p class="wa-hint">Klik peta untuk menaruh titik PDL, atau seret marker untuk memindahkannya.</p>
+        <p class="wa-hint">Klik peta untuk menaruh titik.</p>
         <div class="re-map" id="pdlPickMap"></div>
         <p class="re-status" id="pdlPickStatus">—</p>
       </div>
@@ -581,13 +576,13 @@
       <div class="modal-body">
         <div class="re-box">
           <div>
-            <label for="reLinkInput">Link Google My Maps</label>
+            <label for="reLinkInput">Link My Maps</label>
             <div class="re-fetch-row">
               <div><input type="url" id="reLinkInput" placeholder="https://www.google.com/maps/d/viewer?mid=..." /></div>
-              <button type="button" class="btn btn-primary" id="reFetchBtn">Ambil KML</button>
+              <button type="button" class="btn btn-primary" id="reFetchBtn">Ambil</button>
             </div>
           </div>
-          <p class="re-status" id="reStatus">Tempel link My Maps daerah ini, lalu klik Ambil KML.</p>
+          <p class="re-status" id="reStatus">Tempel link My Maps.</p>
 
           <div class="re-box hidden" id="rePreview">
             <div class="re-map" id="reMap"></div>
@@ -600,16 +595,16 @@
             <label class="re-check" for="reRefreshParkir" id="reRefreshParkirWrap">
               <input type="checkbox" id="reRefreshParkir" checked />
               <span>
-                <span class="re-check-title">Perbarui titik parkir dari KML</span>
-                <span class="re-check-sub" id="reRefreshParkirSub">Titik parkir lama akan diganti dengan titik parkir dari KML.</span>
+                <span class="re-check-title">Perbarui titik parkir</span>
+                <span class="re-check-sub" id="reRefreshParkirSub">Ganti titik parkir dengan isi peta.</span>
               </span>
             </label>
 
             <label class="re-check" for="reRefreshPdl" id="reRefreshPdlWrap">
               <input type="checkbox" id="reRefreshPdl" checked />
               <span>
-                <span class="re-check-title">Perbarui titik PDL dari KML</span>
-                <span class="re-check-sub" id="reRefreshPdlSub">PDL global dipakai bersama semua daerah aktif.</span>
+                <span class="re-check-title">Perbarui titik PDL</span>
+                <span class="re-check-sub" id="reRefreshPdlSub">Pakai PDL dari peta ini.</span>
               </span>
             </label>
             <p class="re-status" id="rePdlNote"></p>
@@ -617,11 +612,11 @@
             <div class="re-pdl-choice hidden" id="rePdlChoice">
               <label class="imp-radio" for="rePdlKeep">
                 <input type="radio" name="rePdlChoice" id="rePdlKeep" value="keep" checked />
-                <span id="rePdlKeepText">Tetap pakai PDL global saat ini</span>
+                <span id="rePdlKeepText">Pakai PDL saat ini</span>
               </label>
               <label class="imp-radio" for="rePdlReplace">
                 <input type="radio" name="rePdlChoice" id="rePdlReplace" value="replace" />
-                <span id="rePdlReplaceText">Ganti PDL global dengan PDL dari KML</span>
+                <span id="rePdlReplaceText">Ganti PDL</span>
               </label>
             </div>
           </div>
@@ -629,7 +624,7 @@
       </div>
       <div class="modal-actions">
         <button type="button" class="btn btn-outline" id="reCancel">Batal</button>
-        <button type="button" class="btn btn-success" id="reSaveBtn" disabled>Simpan Import Ulang</button>
+        <button type="button" class="btn btn-success" id="reSaveBtn" disabled>Simpan</button>
       </div>
     </div>
   </div>
@@ -667,12 +662,8 @@
   <div class="container">
     <header class="topbar">
       <div class="brand">
-        <a class="back-link hidden" id="backToApp" href="dashboard.html">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
-          Kembali ke Terita
-        </a>
+
         <h1>Import Peta My Maps</h1>
-        <p>Ambil KML dari link Google My Maps atau file lokal, rapikan, lalu simpan aman ke Firebase.</p>
       </div>
       <div class="topbar-right">
         <div class="badge" id="dbStatus">Memeriksa database…</div>
@@ -687,12 +678,11 @@
     <!-- ============ TAB IMPORT ============ -->
     <section id="panelImport">
       <div class="card">
-        <h2><span class="step">1</span>Konfigurasi &amp; Sumber Peta</h2>
-        <p class="hint">Atur nilai default, lalu tempel link My Maps atau pilih file KML.</p>
+        <h2>Sumber Peta</h2>
 
         <div class="grid-3">
           <div>
-            <label for="inputKdl">KDL Default</label>
+            <label for="inputKdl">KDL</label>
             <select id="inputKdl">
               <option value="Pemalang">Pemalang</option>
               <option value="Tegal Timur">Tegal Timur</option>
@@ -700,7 +690,7 @@
             </select>
           </div>
           <div>
-            <label for="inputKategori">Kategori Default</label>
+            <label for="inputKategori">Kategori</label>
             <select id="inputKategori">
               <option value="Umum">Umum</option>
               <option value="Daerah Kelompok">Daerah Kelompok</option>
@@ -708,28 +698,27 @@
             </select>
           </div>
           <div>
-            <label for="startNomor">Mulai Nomor Peta (#)</label>
+            <label for="startNomor">Nomor Awal</label>
             <input type="number" id="startNomor" value="1" min="1" />
           </div>
         </div>
 
-        <label for="linksInput">Tempel Link Google My Maps (pisahkan dengan koma atau baris baru)</label>
+        <label for="linksInput">Link My Maps</label>
         <textarea id="linksInput" placeholder="https://www.google.com/maps/d/edit?mid=1LgR6LN...&#10;https://www.google.com/maps/d/viewer?mid=17dEkSS..."></textarea>
 
         <div class="dropzone" id="dropzone" role="button" tabindex="0" aria-label="Pilih atau tarik file KML">
-          Atau klik / tarik banyak file <strong>.kml</strong> ke sini (opsional jika link kena blokir CORS/akses)
+          Atau tarik file <strong>.kml</strong> ke sini
           <input type="file" id="kmlFilesInput" accept=".kml" multiple class="hidden" />
         </div>
 
         <div class="actions">
-          <button class="btn btn-primary" id="btnFetch" type="button">Ambil &amp; Proses Link</button>
+          <button class="btn btn-primary" id="btnFetch" type="button">Ambil</button>
           <button class="btn btn-outline" id="btnClear" type="button">Bersihkan</button>
         </div>
       </div>
 
       <div class="card hidden" id="previewCard">
-        <h2><span class="step">2</span>Pratinjau &amp; Edit <span class="count-chip" id="previewCount">0 siap</span></h2>
-        <p class="hint">Periksa nomor, nama, KDL, dan link My Maps sebelum masuk database. Semua bisa diedit langsung di sini.</p>
+        <h2>Pratinjau <span class="count-chip" id="previewCount">0 siap</span></h2>
         <div class="table-wrap">
           <table class="preview-table">
             <thead>
@@ -748,7 +737,7 @@
           </table>
         </div>
         <div class="actions">
-          <button class="btn btn-success" id="btnUpload" type="button">Upload Semua ke Firebase (Mode Aman)</button>
+          <button class="btn btn-success" id="btnUpload" type="button">Simpan Semua</button>
         </div>
       </div>
     </section>
@@ -757,7 +746,6 @@
     <section id="panelDelete" class="hidden">
       <div class="card">
         <h2>Hapus Peta</h2>
-        <p class="hint">Pilih peta yang ingin dihapus permanen dari database. Seluruh isi peta — koordinat, garis progres, dan riwayat — ikut terhapus.</p>
 
         <div class="search-row">
           <input type="search" id="deleteSearch" placeholder="Cari nomor, nama, KDL, atau pemegang…" autocomplete="off" aria-label="Cari peta" />
@@ -770,7 +758,7 @@
 
     <!-- ============ LOG ============ -->
     <div class="card">
-      <h2>Log Aktivitas</h2>
+      <h2>Log</h2>
       <div class="log" id="logBox">Siap digunakan.</div>
     </div>
   </div>
@@ -789,7 +777,7 @@
         </span>
       </div>
 
-      <p class="modal-warn">Tindakan ini permanen. Koordinat, garis progres, dan riwayat di dalam peta ini ikut terhapus dan tidak bisa dikembalikan.</p>
+      <p class="modal-warn">Peta ini akan dihapus permanen.</p>
 
       <div class="modal-actions">
         <button class="btn btn-outline" id="deleteCancel" type="button">Batal</button>

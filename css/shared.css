@@ -799,9 +799,9 @@ main > section {
   gap: 0.36rem;
   padding: 0.28rem 0.62rem;
   border-radius: 999px;
-  border: 1px solid rgba(124, 58, 237, 0.35);
+  border: 1px solid rgba(37, 99, 235, 0.35);
   background: transparent;
-  color: #6d28d9;
+  color: #1d4ed8;
   font-family: inherit;
   font-size: 0.72rem;
   font-weight: 700;
@@ -813,22 +813,22 @@ main > section {
   width: 9px;
   height: 9px;
   border-radius: 3px;
-  border: 1.5px solid #7c3aed;
+  border: 1.5px solid #2563eb;
   background: transparent;
   display: inline-block;
   flex-shrink: 0;
 }
 .fm-lk-toggle.active {
-  background: #7c3aed;
-  border-color: #7c3aed;
+  background: #2563eb;
+  border-color: #2563eb;
   color: #ffffff;
 }
 .fm-lk-toggle.active i { background: #ffffff; border-color: #ffffff; }
-[data-theme="dark"] .fm-lk-toggle { color: #c4b5fd; border-color: rgba(167, 139, 250, 0.45); }
-[data-theme="dark"] .fm-lk-toggle.active { background: #7c3aed; color: #ffffff; border-color: #7c3aed; }
+[data-theme="dark"] .fm-lk-toggle { color: #93c5fd; border-color: rgba(59, 130, 246, 0.45); }
+[data-theme="dark"] .fm-lk-toggle.active { background: #2563eb; color: #ffffff; border-color: #2563eb; }
 
 .lk-poly-label {
-  background: rgba(124, 58, 237, 0.92);
+  background: rgba(37, 99, 235, 0.92);
   color: #ffffff;
   border: none;
   border-radius: 6px;
