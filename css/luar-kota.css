@@ -164,7 +164,7 @@ html[data-theme="dark"] .lk-page {
 /* ============ INPUT ============ */
 .lk-page label { display: block; font-size: 0.8rem; font-weight: 600; color: var(--text-muted); margin-bottom: 5px; }
 
-.lk-page select, .lk-page input[type="text"], .lk-page input[type="number"], .lk-page input[type="email"], .lk-page input[type="password"], .lk-page input[type="search"], .lk-page input[type="url"], .lk-page textarea {
+.lk-page select, .lk-page input[type="text"], .lk-page input[type="number"], .lk-page input[type="email"], .lk-page input[type="password"], .lk-page input[type="search"], .lk-page input[type="url"], .lk-page input[type="date"], .lk-page textarea {
   width: 100%;
   background: var(--surface-2);
   color: var(--text);
@@ -234,6 +234,16 @@ html[data-theme="dark"] .lk-page {
 .lk-page .lk-state .btn { margin-top: 14px; }
 
 /* ============ LAYOUT LUAR KOTA (daftar + peta) ============ */
+.lk-page .lk-event-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+.lk-page .lk-event-label { margin: 0; flex: none; }
+.lk-page .lk-event-select { flex: 1; min-width: 200px; max-width: 440px; }
+
 .lk-page .lk-layout {
   display: grid;
   grid-template-columns: 360px minmax(0, 1fr);
@@ -581,6 +591,13 @@ html[data-theme="dark"] .lk-page .leaflet-container .lk-pop-actions a.lk-pop-btn
   flex-direction: column;
   overflow: hidden;
 }
+.lk-page .modal.modal-sm {
+  max-width: 400px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
 .lk-page .modal-head {
   display: flex;
   align-items: center;
@@ -817,6 +834,7 @@ html[data-theme="dark"] .lk-page .leaflet-container .lk-pop-actions a.lk-pop-btn
     padding: 18px 16px 16px;
   }
   .lk-page .modal-wa { height: 100dvh; }
+  .lk-page .modal.modal-sm { max-width: none; width: 100%; }
   .lk-page .modal-head { padding: 14px 16px 12px; }
   .lk-page .modal-body { padding: 12px 16px; }
   .lk-page .modal-wa .modal-actions { padding: 10px 16px 14px; flex-direction: column-reverse; }
@@ -825,6 +843,7 @@ html[data-theme="dark"] .lk-page .leaflet-container .lk-pop-actions a.lk-pop-btn
   .lk-page .wa-picker { height: 210px; }
   .lk-page .toast-wrap { bottom: 5.6rem; }
   .lk-page .lk-map-legend { font-size: 0.68rem; padding: 5px 10px; gap: 8px; }
+  .lk-page .lk-event-select { order: 3; flex: 1 1 100%; max-width: none; min-width: 0; }
 }
 
 /* ============================================================
@@ -857,7 +876,23 @@ html[data-theme="dark"] .lk-page .leaflet-container .lk-pop-actions a.lk-pop-btn
 
 .lk-page .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
 
-/* Kartu PDL global */
+/* Kartu event (kelola) */
+.lk-page .kl-event-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.lk-page .kl-event-label { margin: 0; flex: none; }
+.lk-page .kl-event-select { flex: 1; min-width: 200px; }
+.lk-page .kl-event-actions { display: flex; gap: 8px; flex-wrap: nowrap; }
+.lk-page .kl-readonly-note {
+  margin: 10px 0 0;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+/* Kartu PDL event */
 .lk-page .kl-pdl-row {
   display: flex;
   align-items: center;
@@ -1114,6 +1149,7 @@ html[data-theme="dark"] .lk-page .leaflet-container .lk-pop-actions a.lk-pop-btn
 #pageKelolaLuarKota .lk-head { margin-bottom: 1rem; }
 #pageKelolaLuarKota .kl-feature-row { align-items: center; flex-wrap: nowrap; }
 #pageKelolaLuarKota .kl-feature-row > div { min-width: 0; }
+#pageKelolaLuarKota .kl-event-row { flex-wrap: nowrap; }
 #pageKelolaLuarKota .card { padding: 1.1rem 1.2rem; }
 #pageKelolaLuarKota .kl-pdl-row { flex-wrap: nowrap; }
 #pageKelolaLuarKota .kl-pdl-actions { flex-wrap: nowrap; }
@@ -1121,8 +1157,11 @@ html[data-theme="dark"] .lk-page .leaflet-container .lk-pop-actions a.lk-pop-btn
 #pageKelolaLuarKota .actions .btn { width: auto; }
 @media (max-width: 640px) {
   #pageKelolaLuarKota .kl-feature-row,
+  #pageKelolaLuarKota .kl-event-row,
   #pageKelolaLuarKota .kl-pdl-row,
   #pageKelolaLuarKota .kl-pdl-actions { flex-wrap: wrap; }
+  #pageKelolaLuarKota .kl-event-select { order: 3; flex: 1 1 100%; min-width: 0; }
+  #pageKelolaLuarKota .kl-event-actions { order: 4; }
 }
 #pageLuarKota .modal-backdrop,
 #pageKelolaLuarKota .modal-backdrop { grid-template-columns: minmax(0, 1fr); }

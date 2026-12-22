@@ -372,15 +372,16 @@
           <a class="btn btn-primary hidden" id="lkOffManageBtn" href="kelola-luar-kota.html">Buka Kelola Luar Kota</a>
         </div>
     
-        <div class="lk-layout hidden" id="lkContent">
+        <div class="lk-content hidden" id="lkContent">
+          <div class="lk-event-bar">
+            <label class="lk-event-label" for="lkEventSelect">Event</label>
+            <select id="lkEventSelect" class="lk-event-select"></select>
+            <span class="lk-pill hidden" id="lkEventBadge"></span>
+          </div>
+          <div class="lk-layout">
           <aside class="lk-list-col" aria-label="Daftar daerah luar kota">
             <div class="lk-list-head">
               <h2>Daftar Daerah</h2>
-              <label class="lk-switch" for="lkShowRiwayat">
-                <input type="checkbox" id="lkShowRiwayat" />
-                <span class="lk-switch-track" aria-hidden="true"></span>
-                <span>Tampilkan riwayat</span>
-              </label>
             </div>
             <div class="lk-list" id="lkList"></div>
           </aside>
@@ -395,6 +396,7 @@
               </div>
             </div>
           </section>
+          </div>
         </div>
       </div>
 
@@ -494,7 +496,21 @@
         </div>
       </section>
 
-      <!-- 2. PDL GLOBAL -->
+      <!-- 2. EVENT -->
+      <section class="card kl-event-card" id="klEventCard">
+        <div class="kl-event-row">
+          <label class="kl-event-label" for="klEventSelect">Event</label>
+          <select id="klEventSelect" class="kl-event-select"></select>
+          <span class="lk-pill hidden" id="klEventBadge"></span>
+          <div class="kl-event-actions">
+            <button type="button" class="btn btn-primary btn-sm" id="klNewEventBtn">Event Baru</button>
+            <button type="button" class="btn btn-danger-ghost btn-sm" id="klDeleteEventBtn">Hapus Event</button>
+          </div>
+        </div>
+        <p class="kl-readonly-note hidden" id="klReadonlyNote">Event sudah lewat — hanya bisa dilihat.</p>
+      </section>
+
+      <!-- 3. PDL EVENT -->
       <section class="card" id="klPdlCard">
         <h2><span class="kl-dot kl-dot-pdl" aria-hidden="true"></span>Titik PDL</h2>
         <div id="klPdlBody"></div>
@@ -625,6 +641,27 @@
       <div class="modal-actions">
         <button type="button" class="btn btn-outline" id="reCancel">Batal</button>
         <button type="button" class="btn btn-success" id="reSaveBtn" disabled>Simpan</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ MODAL: EVENT BARU ============ -->
+  <div class="modal-backdrop hidden" id="eventModal" role="dialog" aria-modal="true" aria-labelledby="eventModalTitle">
+    <div class="modal modal-sm">
+      <div class="modal-head">
+        <h2 id="eventModalTitle">Event Baru</h2>
+        <button type="button" class="modal-close" id="eventClose" aria-label="Tutup">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div>
+          <label for="eventDateInput">Tanggal</label>
+          <input type="date" id="eventDateInput" />
+        </div>
+        <p class="re-status" id="eventDateStatus">—</p>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-outline" id="eventCancel">Batal</button>
+        <button type="button" class="btn btn-primary" id="eventSaveBtn">Buat</button>
       </div>
     </div>
   </div>

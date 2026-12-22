@@ -16,10 +16,10 @@ import {
   LUAR_KOTA_LABEL,
   FEATURE_FLAG,
   FEATURE_SETTINGS_PATH,
-  ROOT_PATH,
-  STATUS_AKTIF,
+  EVENTS_PATH,
   LUAR_KOTA_COLORS,
-  normalizeLuarKotaRecord
+  normalizeEvents,
+  pickEventDate
 } from "./luar-kota-core.js";
 import {
   TIPE1_LABELS,
@@ -1915,12 +1915,11 @@ function initLuarKotaFeature() {
         luarKotaRecords = [];
       } else if (!luarKotaUnsub) {
         luarKotaUnsub = onValue(
-          ref(db, ROOT_PATH),
+          ref(db, EVENTS_PATH),
           (s) => {
-            const raw = s.val() || {};
-            luarKotaRecords = Object.entries(raw)
-              .map(([key, val]) => normalizeLuarKotaRecord(key, val))
-              .filter((rec) => rec.status === STATUS_AKTIF);
+            const events = normalizeEvents(s.val());
+            const event = events.find((ev) => ev.date === pickEventDate(events.map((ev) => ev.date)));
+            luarKotaRecords = event ? event.daerah : [];
             if (document.getElementById("pageFullMap")?.style.display === "block") {
               renderFullOverviewMap(false);
             }

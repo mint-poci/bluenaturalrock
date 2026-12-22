@@ -8,11 +8,7 @@ export const LUAR_KOTA_LABEL = "Luar Kota";
 
 export const FEATURE_FLAG = "luar_kota";
 export const FEATURE_SETTINGS_PATH = "settings/fitur";
-export const ROOT_PATH = "luar_kota";
-export const PDL_PATH = "luar_kota_pdl";
-
-export const STATUS_AKTIF = "aktif";
-export const STATUS_RIWAYAT = "riwayat";
+export const EVENTS_PATH = "luar_kota_events";
 
 export const MAX_POLYGON_POINTS = 2000;
 export const MAX_NAME_LENGTH = 120;
@@ -29,6 +25,68 @@ export const LUAR_KOTA_COLORS = {
 export const SUPER_ADMIN_EMAIL = "edenpemalang@gmail.com";
 
 export const EDIT_ROLES = ["hamba_daerah", "asisten_hamba_daerah"];
+
+// ---------- event (satu event = satu tanggal) ----------
+
+export function eventPath(date) {
+  return `${EVENTS_PATH}/${date}`;
+}
+
+export function eventPdlPath(date) {
+  return `${EVENTS_PATH}/${date}/pdl`;
+}
+
+export function eventDaerahPath(date) {
+  return `${EVENTS_PATH}/${date}/daerah`;
+}
+
+export function daerahItemPath(date, id) {
+  return `${EVENTS_PATH}/${date}/daerah/${id}`;
+}
+
+export function isValidDateKey(value) {
+  const s = String(value || "");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+  const [y, m, d] = s.split("-").map(Number);
+  const dt = new Date(y, m - 1, d);
+  return dt.getFullYear() === y && dt.getMonth() === m - 1 && dt.getDate() === d;
+}
+
+export function todayKey(now = new Date()) {
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, "0");
+  const d = String(now.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+export function isPastDateKey(dateKey, today = todayKey()) {
+  return isValidDateKey(dateKey) && dateKey < today;
+}
+
+// Event terdekat: hari ini bila ada, lalu event mendatang terdekat, lalu event lewat terakhir.
+export function pickEventDate(dates, today = todayKey()) {
+  const list = [...new Set((dates || []).filter(isValidDateKey))].sort();
+  if (list.length === 0) return "";
+  if (list.includes(today)) return today;
+  const future = list.find((d) => d > today);
+  return future || list[list.length - 1];
+}
+
+export function formatEventDate(dateKey, { weekday = true } = {}) {
+  if (!isValidDateKey(dateKey)) return String(dateKey || "");
+  const [y, m, d] = dateKey.split("-").map(Number);
+  const dt = new Date(y, m - 1, d);
+  try {
+    return dt.toLocaleDateString("id-ID", {
+      ...(weekday ? { weekday: "long" } : {}),
+      day: "numeric",
+      month: "long",
+      year: "numeric"
+    });
+  } catch (_) {
+    return dateKey;
+  }
+}
 
 // ---------- util umum ----------
 
@@ -102,49 +160,59 @@ export function pointsToArray(raw) {
     .filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lng));
 }
 
-export function normalizeLuarKotaRecord(key, raw) {
+export function normalizePdl(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const lat = Number(raw.lat);
+  const lng = Number(raw.lng);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+  return {
+    nama: String(raw.nama || "").trim() || "PDL",
+    lat,
+    lng
+  };
+}
+
+export function normalizeDaerahRecord(key, raw) {
   const r = raw && typeof raw === "object" ? raw : {};
   const koordinat = Array.isArray(r.koordinat)
     ? r.koordinat
         .map((pair) => (Array.isArray(pair) ? [Number(pair[0]), Number(pair[1])] : null))
         .filter((pair) => pair && Number.isFinite(pair[0]) && Number.isFinite(pair[1]))
     : [];
-  const pdlTerakhir = r.pdl_terakhir && typeof r.pdl_terakhir === "object"
-    ? {
-        nama: String(r.pdl_terakhir.nama || "").trim() || "PDL",
-        lat: Number(r.pdl_terakhir.lat),
-        lng: Number(r.pdl_terakhir.lng)
-      }
-    : null;
   return {
     id: key,
     nama: String(r.nama || "").trim() || "Tanpa nama",
     mymaps_url: normalizeMymapsUrl(r.mymaps_url) || String(r.mymaps_url || ""),
-    status: r.status === STATUS_RIWAYAT ? STATUS_RIWAYAT : STATUS_AKTIF,
     koordinat,
     parkir: pointsToArray(r.parkir),
-    pdl_terakhir: pdlTerakhir && Number.isFinite(pdlTerakhir.lat) && Number.isFinite(pdlTerakhir.lng) ? pdlTerakhir : null,
     dibuat_oleh: r.dibuat_oleh || "",
     dibuat_pada: r.dibuat_pada || "",
     diperbarui_oleh: r.diperbarui_oleh || "",
-    diperbarui_pada: r.diperbarui_pada || "",
-    diarsipkan_pada: r.diarsipkan_pada || ""
+    diperbarui_pada: r.diperbarui_pada || ""
   };
 }
 
-// PDL efektif untuk sebuah daerah: yang aktif memakai PDL global; riwayat memakai snapshot.
-export function resolvePdlForRecord(record, globalPdl) {
-  if (!record) return null;
-  if (record.status === STATUS_RIWAYAT) return record.pdl_terakhir || null;
-  if (!globalPdl) return null;
-  const lat = Number(globalPdl.lat);
-  const lng = Number(globalPdl.lng);
-  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+export function normalizeLuarKotaEvent(dateKey, raw) {
+  const r = raw && typeof raw === "object" ? raw : {};
+  const daerahRaw = r.daerah && typeof r.daerah === "object" ? r.daerah : {};
+  const daerah = Object.entries(daerahRaw)
+    .filter(([, val]) => val && typeof val === "object")
+    .map(([key, val]) => normalizeDaerahRecord(key, val));
   return {
-    nama: String(globalPdl.nama || "").trim() || "PDL",
-    lat,
-    lng
+    date: dateKey,
+    pdl: normalizePdl(r.pdl),
+    daerah,
+    dibuat_oleh: r.dibuat_oleh || "",
+    dibuat_pada: r.dibuat_pada || ""
   };
+}
+
+export function normalizeEvents(raw) {
+  if (!raw || typeof raw !== "object") return [];
+  return Object.entries(raw)
+    .filter(([key, val]) => isValidDateKey(key) && val && typeof val === "object")
+    .map(([key, val]) => normalizeLuarKotaEvent(key, val))
+    .sort((a, b) => a.date.localeCompare(b.date));
 }
 
 // ---------- parser KML ----------

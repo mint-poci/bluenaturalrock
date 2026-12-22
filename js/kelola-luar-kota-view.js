@@ -1,8 +1,9 @@
 // ============================================================
 // HALAMAN KELOLA LUAR KOTA (section SPA #pageKelolaLuarKota, khusus editor)
 // Editor: hamba_daerah, asisten_hamba_daerah, super admin.
-// Mengatur saklar fitur, import/import ulang My Maps, titik parkir,
-// titik PDL global, rename, arsip/pulihkan, dan log aktivitas.
+// Satu event = satu tanggal: pilih/buat/hapus event, atur PDL event,
+// import/import ulang My Maps, titik parkir, rename, hapus daerah, log.
+// Event yang sudah lewat hanya bisa dilihat.
 // Dipanggil dari js/app.js & js/desktop.js setelah login (lazy).
 // ============================================================
 
@@ -14,10 +15,7 @@ import {
   LUAR_KOTA_LABEL,
   FEATURE_FLAG,
   FEATURE_SETTINGS_PATH,
-  ROOT_PATH,
-  PDL_PATH,
-  STATUS_AKTIF,
-  STATUS_RIWAYAT,
+  EVENTS_PATH,
   LUAR_KOTA_COLORS,
   MAX_NAME_LENGTH,
   MAX_POINT_NAME_LENGTH,
@@ -26,7 +24,16 @@ import {
   extractMymapsMid,
   fetchKmlFromLink,
   parseKmlText,
-  normalizeLuarKotaRecord,
+  normalizeEvents,
+  isValidDateKey,
+  todayKey,
+  isPastDateKey,
+  pickEventDate,
+  formatEventDate,
+  eventPath,
+  eventPdlPath,
+  eventDaerahPath,
+  daerahItemPath,
   formatCoord
 } from "./luar-kota-core.js";
 
@@ -54,7 +61,22 @@ const klFeatureName = document.getElementById("klFeatureName");
 const klFeatureToggle = document.getElementById("klFeatureToggle");
 const klFeatureState = document.getElementById("klFeatureState");
 
+const klPdlCard = document.getElementById("klPdlCard");
 const klPdlBody = document.getElementById("klPdlBody");
+const klImportCard = document.getElementById("klImportCard");
+const klListCard = document.getElementById("klListCard");
+const klEventSelect = document.getElementById("klEventSelect");
+const klNewEventBtn = document.getElementById("klNewEventBtn");
+const klDeleteEventBtn = document.getElementById("klDeleteEventBtn");
+const klEventBadge = document.getElementById("klEventBadge");
+const klReadonlyNote = document.getElementById("klReadonlyNote");
+
+const eventModal = document.getElementById("eventModal");
+const eventClose = document.getElementById("eventClose");
+const eventDateInput = document.getElementById("eventDateInput");
+const eventDateStatus = document.getElementById("eventDateStatus");
+const eventCancel = document.getElementById("eventCancel");
+const eventSaveBtn = document.getElementById("eventSaveBtn");
 
 const klLinksInput = document.getElementById("klLinksInput");
 const klFetchBtn = document.getElementById("klFetchBtn");
@@ -133,18 +155,17 @@ const session = {
 let eventsBound = false;
 
 let flagUnsub = null;
-let recordsUnsub = null;
-let pdlUnsub = null;
+let eventsUnsub = null;
 let flagsKnown = false;
-let recordsKnown = false;
-let pdlKnown = false;
+let eventsKnown = false;
 let featureActive = false;
 let flagReadError = false;
-let recordsError = "";
+let eventsError = "";
 let featureBusy = false;
 
-let records = [];
-let globalPdl = null;
+let events = [];
+let selectedDate = "";
+let pendingSelectDate = "";
 
 // Import baru
 let importResults = [];
@@ -152,6 +173,7 @@ let importSeq = 0;
 
 // Modal PDL
 let pdlModalOpen = false;
+let pdlDate = "";
 let pdlMap = null;
 let pdlMarker = null;
 let pdlPick = null;
@@ -159,6 +181,7 @@ let pdlPick = null;
 // Modal parkir
 const pk = {
   recId: null,
+  date: "",
   addMode: false,
   map: null,
   layer: null,
@@ -169,6 +192,7 @@ const pk = {
 // Modal import ulang
 const re = {
   recId: null,
+  date: "",
   parsed: null,
   normalizedUrl: "",
   warnings: [],
@@ -180,7 +204,8 @@ const re = {
   layer: null
 };
 
-// Modal teks & konfirmasi
+// Modal event & teks & konfirmasi
+let eventModalOpen = false;
 let textCb = null;
 let confirmCb = null;
 
@@ -215,8 +240,35 @@ function sortRecords(a, b) {
   return String(a.nama || "").localeCompare(String(b.nama || ""), "id", { sensitivity: "base" });
 }
 
-function activeRecords() {
-  return records.filter((r) => r.status === STATUS_AKTIF).sort(sortRecords);
+function eventOf(date) {
+  return events.find((ev) => ev.date === date) || null;
+}
+
+function currentEvent() {
+  return eventOf(selectedDate);
+}
+
+function eventRecords() {
+  const ev = currentEvent();
+  return ev ? ev.daerah : [];
+}
+
+function pdlOf(date) {
+  const ev = eventOf(date);
+  return ev ? ev.pdl : null;
+}
+
+function eventPdl() {
+  return pdlOf(selectedDate);
+}
+
+function findRecord(recId, date = selectedDate) {
+  const ev = eventOf(date);
+  return ev ? ev.daerah.find((r) => r.id === recId) || null : null;
+}
+
+function isReadOnly() {
+  return isPastDateKey(selectedDate, todayKey());
 }
 
 function formatDateTime(iso) {
@@ -253,20 +305,11 @@ function recordToDb(rec) {
     nama: String(rec.nama || "").trim(),
     mymaps_url: normalizeMymapsUrl(rec.mymaps_url) || String(rec.mymaps_url || ""),
     koordinat: (rec.koordinat || []).map((pair) => [Number(pair[0]), Number(pair[1])]),
-    status: rec.status === STATUS_RIWAYAT ? STATUS_RIWAYAT : STATUS_AKTIF,
     dibuat_oleh: rec.dibuat_oleh || "",
     dibuat_pada: rec.dibuat_pada || "",
     diperbarui_oleh: rec.diperbarui_oleh || "",
     diperbarui_pada: rec.diperbarui_pada || ""
   };
-  if (rec.diarsipkan_pada) out.diarsipkan_pada = rec.diarsipkan_pada;
-  if (rec.pdl_terakhir && Number.isFinite(Number(rec.pdl_terakhir.lat)) && Number.isFinite(Number(rec.pdl_terakhir.lng))) {
-    out.pdl_terakhir = {
-      nama: String(rec.pdl_terakhir.nama || "").trim() || "PDL",
-      lat: Number(rec.pdl_terakhir.lat),
-      lng: Number(rec.pdl_terakhir.lng)
-    };
-  }
   if (Array.isArray(rec.parkir) && rec.parkir.length > 0) {
     const parkir = {};
     rec.parkir.forEach((p, i) => {
@@ -297,29 +340,28 @@ function logAudit(action, { id = "", nama = "" } = {}, detail = "") {
   }
 }
 
-async function saveRecord(rec, { action = "", detail = "" } = {}) {
+async function saveRecord(rec, { date = selectedDate, action = "", detail = "" } = {}) {
   const updated = {
     ...rec,
     diperbarui_oleh: session?.email || "",
     diperbarui_pada: nowIso()
   };
-  await set(ref(db, `${ROOT_PATH}/${rec.id}`), recordToDb(updated));
+  await set(ref(db, daerahItemPath(date, rec.id)), recordToDb(updated));
   if (action) logAudit(action, { id: rec.id, nama: updated.nama }, detail);
   return updated;
 }
 
 function resetDataState() {
   if (flagUnsub) { flagUnsub(); flagUnsub = null; }
-  if (recordsUnsub) { recordsUnsub(); recordsUnsub = null; }
-  if (pdlUnsub) { pdlUnsub(); pdlUnsub = null; }
+  if (eventsUnsub) { eventsUnsub(); eventsUnsub = null; }
   flagsKnown = false;
-  recordsKnown = false;
-  pdlKnown = false;
+  eventsKnown = false;
   featureActive = false;
   flagReadError = false;
-  recordsError = "";
-  records = [];
-  globalPdl = null;
+  eventsError = "";
+  events = [];
+  selectedDate = "";
+  pendingSelectDate = "";
   featureBusy = false;
   clearImportResults();
   closeAllModals();
@@ -357,57 +399,82 @@ function subscribeData() {
     }
   );
 
-  recordsUnsub = onValue(
-    ref(db, ROOT_PATH),
+  eventsUnsub = onValue(
+    ref(db, EVENTS_PATH),
     (snap) => {
-      const raw = snap.val() || {};
-      records = Object.entries(raw).map(([key, val]) => normalizeLuarKotaRecord(key, val));
-      recordsError = "";
-      recordsKnown = true;
+      events = normalizeEvents(snap.val());
+      eventsError = "";
+      eventsKnown = true;
       onDataChanged();
     },
     (err) => {
-      recordsError = err?.message || "Tidak bisa membaca data";
-      recordsKnown = true;
-      onDataChanged();
-    }
-  );
-
-  pdlUnsub = onValue(
-    ref(db, PDL_PATH),
-    (snap) => {
-      const raw = snap.val();
-      const lat = Number(raw?.lat);
-      const lng = Number(raw?.lng);
-      globalPdl = raw && Number.isFinite(lat) && Number.isFinite(lng)
-        ? { nama: String(raw.nama || "").trim() || "PDL", lat, lng }
-        : null;
-      pdlKnown = true;
-      onDataChanged();
-    },
-    () => {
-      globalPdl = null;
-      pdlKnown = true;
+      eventsError = err?.message || "Tidak bisa membaca data";
+      eventsKnown = true;
       onDataChanged();
     }
   );
 }
 
 function onDataChanged() {
-  if (!flagsKnown || !recordsKnown || !pdlKnown) {
+  if (!flagsKnown || !eventsKnown) {
     showKlPanel("loading");
     return;
   }
-  if (recordsError) {
+  if (eventsError) {
     showKlPanel("error");
-    klErrorText.textContent = `Data ${LUAR_KOTA_LABEL} tidak bisa dibaca (${recordsError}). Pastikan database.rules.json sudah dipublikasikan dan koneksi internet tersambung.`;
+    klErrorText.textContent = `Data ${LUAR_KOTA_LABEL} tidak bisa dibaca (${eventsError}). Pastikan database.rules.json sudah dipublikasikan dan koneksi internet tersambung.`;
     return;
   }
   showKlPanel("content");
+  if (pendingSelectDate) {
+    selectedDate = pendingSelectDate;
+    if (eventOf(pendingSelectDate)) pendingSelectDate = "";
+  } else if (!selectedDate || !eventOf(selectedDate)) {
+    selectedDate = pickEventDate(events.map((ev) => ev.date));
+  }
   renderFeatureCard();
+  renderEventCard();
   renderPdlCard();
   renderList();
   if (pk.recId) syncParkirView();
+}
+
+function renderEventCard() {
+  const hasEvents = events.length > 0;
+  const today = todayKey();
+
+  if (!hasEvents) {
+    klEventSelect.innerHTML = `<option value="">Belum ada event</option>`;
+    klEventSelect.disabled = true;
+  } else {
+    klEventSelect.disabled = false;
+    klEventSelect.innerHTML = events.map((ev) => {
+      const suffix = ev.date === today ? " · Hari ini" : (ev.date < today ? " · Lewat" : "");
+      return `<option value="${ev.date}"${ev.date === selectedDate ? " selected" : ""}>${escapeHtml(formatEventDate(ev.date) + suffix)}</option>`;
+    }).join("");
+  }
+
+  klNewEventBtn.textContent = hasEvents ? "Event Baru" : "Buat Event";
+  klDeleteEventBtn.classList.toggle("hidden", !hasEvents);
+
+  const ro = hasEvents && isReadOnly();
+  klContent.classList.toggle("is-readonly", ro);
+  klImportCard.classList.toggle("hidden", !hasEvents || ro);
+  klPdlCard.classList.toggle("hidden", !hasEvents);
+  klListCard.classList.toggle("hidden", !hasEvents);
+  klReadonlyNote?.classList.toggle("hidden", !ro);
+
+  if (!hasEvents) {
+    if (klEventBadge) {
+      klEventBadge.textContent = "";
+      klEventBadge.className = "lk-pill hidden";
+    }
+    return;
+  }
+  if (klEventBadge) {
+    klEventBadge.textContent = ro ? "Sudah lewat" : (selectedDate === today ? "Hari ini" : "Akan datang");
+    klEventBadge.className = "lk-pill " + (ro ? "lk-pill-riwayat" : "lk-pill-aktif");
+  }
 }
 
 function renderFeatureCard() {
@@ -442,42 +509,49 @@ async function handleFeatureToggle() {
   }
 }
 
-// === KARTU PDL GLOBAL ===
+// === KARTU PDL EVENT ===
 function renderPdlCard() {
-  if (!globalPdl) {
-    klPdlBody.innerHTML = `<div class="lk-empty">Belum ada titik PDL.
+  const pdl = eventPdl();
+  const ro = isReadOnly();
+  if (!pdl) {
+    klPdlBody.innerHTML = ro
+      ? `<div class="lk-empty">Belum ada titik PDL.</div>`
+      : `<div class="lk-empty">Belum ada titik PDL.
       <br><button type="button" class="btn btn-primary btn-sm" data-pdl-action="set">Atur PDL</button></div>`;
     return;
   }
   klPdlBody.innerHTML = `<div class="kl-pdl-row">
     <span class="lk-pill lk-pill-pdl">PDL</span>
     <div class="kl-pdl-info">
-      <div class="kl-pdl-name">${escapeHtml(globalPdl.nama)}</div>
-      <div class="kl-pdl-coord">${escapeHtml(formatCoord(globalPdl.lat, globalPdl.lng))}</div>
+      <div class="kl-pdl-name">${escapeHtml(pdl.nama)}</div>
+      <div class="kl-pdl-coord">${escapeHtml(formatCoord(pdl.lat, pdl.lng))}</div>
     </div>
-    <div class="kl-pdl-actions">
+    ${ro ? "" : `<div class="kl-pdl-actions">
       <button type="button" class="btn btn-outline btn-sm" data-pdl-action="move">Pindah</button>
       <button type="button" class="btn btn-outline btn-sm" data-pdl-action="rename">Ubah Nama</button>
       <button type="button" class="btn btn-danger-ghost btn-sm" data-pdl-action="delete">Hapus</button>
-    </div>
+    </div>`}
   </div>`;
 }
 
 function handlePdlAction(action) {
+  if (isReadOnly()) return;
+  const pdl = eventPdl();
   if (action === "set" || action === "move") {
     openPdlModal();
     return;
   }
-  if (!globalPdl) return;
+  if (!pdl) return;
+  const date = selectedDate;
   if (action === "rename") {
     openTextModal({
       title: "Ubah Nama PDL",
       label: "Nama",
-      value: globalPdl.nama,
+      value: pdl.nama,
       maxLength: MAX_NAME_LENGTH,
       onSave: async (val) => {
-        if (val === globalPdl.nama) return true;
-        await set(ref(db, PDL_PATH), { nama: val, lat: globalPdl.lat, lng: globalPdl.lng });
+        if (val === pdl.nama) return true;
+        await set(ref(db, eventPdlPath(date)), { nama: val, lat: pdl.lat, lng: pdl.lng });
         logAudit(`Ubah Nama PDL ${LUAR_KOTA_LABEL}`, {}, `PDL: ${val}`);
         toast("Nama PDL diperbarui.", "success");
         return true;
@@ -488,11 +562,11 @@ function handlePdlAction(action) {
   if (action === "delete") {
     openConfirm({
       title: "Hapus titik PDL?",
-      text: "Titik PDL akan dihapus.",
+      text: "Titik PDL akan dihapus dari event ini.",
       okText: "Hapus",
       okClass: "btn-danger",
       onConfirm: async () => {
-        await remove(ref(db, PDL_PATH));
+        await remove(ref(db, eventPdlPath(date)));
         logAudit(`Hapus PDL ${LUAR_KOTA_LABEL}`, {}, "Titik PDL dihapus.");
         toast("Titik PDL dihapus.", "success");
       }
@@ -539,7 +613,7 @@ function fitPdlMap() {
     pdlMap.setView([pdlPick.lat, pdlPick.lng], 14);
     return;
   }
-  const rec = activeRecords().find((r) => r.koordinat.length >= 3);
+  const rec = [...eventRecords()].sort(sortRecords).find((r) => r.koordinat.length >= 3);
   if (rec) {
     pdlMap.fitBounds(L.polygon(rec.koordinat).getBounds(), { padding: [30, 30], maxZoom: 14 });
   } else {
@@ -548,10 +622,12 @@ function fitPdlMap() {
 }
 
 function openPdlModal() {
+  const pdl = eventPdl();
   pdlModalOpen = true;
-  pdlPick = globalPdl ? { lat: globalPdl.lat, lng: globalPdl.lng } : null;
-  pdlModalTitle.textContent = globalPdl ? "Pindah PDL" : "Atur PDL";
-  pdlNameInput.value = globalPdl?.nama || "PDL";
+  pdlDate = selectedDate;
+  pdlPick = pdl ? { lat: pdl.lat, lng: pdl.lng } : null;
+  pdlModalTitle.textContent = pdl ? "Pindah PDL" : "Atur PDL";
+  pdlNameInput.value = pdl?.nama || "PDL";
   pdlSaveBtn.disabled = !pdlPick;
   pdlSaveBtn.textContent = "Simpan";
   pdlModal.classList.remove("hidden");
@@ -583,11 +659,11 @@ async function savePdl() {
     toast("Klik peta untuk memilih lokasi PDL.", "error");
     return;
   }
-  const wasExisting = Boolean(globalPdl);
+  const wasExisting = Boolean(pdlOf(pdlDate || selectedDate));
   pdlSaveBtn.disabled = true;
   pdlSaveBtn.textContent = "Menyimpan…";
   try {
-    await set(ref(db, PDL_PATH), { nama: name, lat: pdlPick.lat, lng: pdlPick.lng });
+    await set(ref(db, eventPdlPath(pdlDate || selectedDate)), { nama: name, lat: pdlPick.lat, lng: pdlPick.lng });
     logAudit(
       wasExisting ? `Pindah Titik PDL ${LUAR_KOTA_LABEL}` : `Atur Titik PDL ${LUAR_KOTA_LABEL}`,
       {},
@@ -606,48 +682,39 @@ async function savePdl() {
 
 // === DAFTAR DAERAH ===
 function renderList() {
-  const sorted = [...records].sort((a, b) => {
-    const ar = a.status === STATUS_RIWAYAT ? 1 : 0;
-    const br = b.status === STATUS_RIWAYAT ? 1 : 0;
-    if (ar !== br) return ar - br;
-    return sortRecords(a, b);
-  });
+  if (!selectedDate) {
+    klList.innerHTML = "";
+    return;
+  }
+  const sorted = [...eventRecords()].sort(sortRecords);
+  const ro = isReadOnly();
 
   if (sorted.length === 0) {
-    klList.innerHTML = `<div class="lk-empty">Belum ada daerah ${escapeHtml(LUAR_KOTA_LABEL)}. Tempel link My Maps di atas untuk menambahkan.</div>`;
+    klList.innerHTML = ro
+      ? `<div class="lk-empty">Belum ada daerah di event ini.</div>`
+      : `<div class="lk-empty">Belum ada daerah di event ini. Tempel link My Maps di atas untuk menambahkan.</div>`;
     return;
   }
 
   klList.innerHTML = sorted.map((rec) => {
-    const riwayat = rec.status === STATUS_RIWAYAT;
-    let sub = "";
-    if (riwayat) {
-      if (rec.diarsipkan_pada) sub = `Diarsipkan ${formatDateTime(rec.diarsipkan_pada)}`;
-    } else if (rec.diperbarui_pada) {
-      sub = `Diperbarui ${formatDateTime(rec.diperbarui_pada)}`;
-    }
-    return `<div class="kl-row${riwayat ? " is-riwayat" : ""}" data-rec-id="${escapeHtml(rec.id)}">
+    const sub = rec.diperbarui_pada ? `Diperbarui ${formatDateTime(rec.diperbarui_pada)}` : "";
+    return `<div class="kl-row" data-rec-id="${escapeHtml(rec.id)}">
       <div class="kl-row-main">
         <div class="kl-row-title">${escapeHtml(rec.nama)}</div>
-        <div class="kl-row-meta">
-          <span class="lk-pill ${riwayat ? "lk-pill-riwayat" : "lk-pill-aktif"}">${riwayat ? "Riwayat" : "Aktif"}</span>
-          ${sub ? `<span class="kl-row-sub">${escapeHtml(sub)}</span>` : ""}
-        </div>
+        ${sub ? `<div class="kl-row-meta"><span class="kl-row-sub">${escapeHtml(sub)}</span></div>` : ""}
       </div>
-      <div class="kl-row-actions">
+      ${ro ? "" : `<div class="kl-row-actions">
         <button type="button" class="btn btn-outline btn-sm" data-rec-action="parkir">Titik Parkir</button>
         <button type="button" class="btn btn-outline btn-sm" data-rec-action="rename">Ubah Nama</button>
-        ${riwayat ? "" : `<button type="button" class="btn btn-outline btn-sm" data-rec-action="reimport">Import Ulang</button>`}
-        ${riwayat
-          ? `<button type="button" class="btn btn-success btn-sm" data-rec-action="restore">Pulihkan</button>`
-          : `<button type="button" class="btn btn-danger-ghost btn-sm" data-rec-action="archive">Arsipkan</button>`}
-      </div>
+        <button type="button" class="btn btn-outline btn-sm" data-rec-action="reimport">Import Ulang</button>
+        <button type="button" class="btn btn-danger-ghost btn-sm" data-rec-action="delete">Hapus</button>
+      </div>`}
     </div>`;
   }).join("");
 }
 
 function handleRecAction(rec, action) {
-  if (!rec) return;
+  if (!rec || isReadOnly()) return;
   if (action === "parkir") { openParkirModal(rec.id); return; }
   if (action === "reimport") { openReimportModal(rec.id); return; }
   if (action === "rename") {
@@ -669,42 +736,19 @@ function handleRecAction(rec, action) {
     });
     return;
   }
-  if (action === "archive") {
-    const snap = globalPdl ? { nama: globalPdl.nama, lat: globalPdl.lat, lng: globalPdl.lng } : null;
+  if (action === "delete") {
+    const date = selectedDate;
     openConfirm({
-      title: "Arsipkan daerah ini?",
-      text: `Daerah "${rec.nama}" akan masuk riwayat.`,
-      okText: "Arsipkan",
-      okClass: "btn-primary",
+      title: "Hapus daerah ini?",
+      text: `Daerah "${rec.nama}" akan dihapus dari event ini.`,
+      okText: "Hapus",
+      okClass: "btn-danger",
       onConfirm: async () => {
-        const updated = {
-          ...rec,
-          status: STATUS_RIWAYAT,
-          diarsipkan_pada: nowIso(),
-          pdl_terakhir: snap
-        };
-        await saveRecord(updated, {
-          action: `Arsipkan Daerah ${LUAR_KOTA_LABEL}`,
-          detail: snap ? `PDL: ${snap.nama}` : "Tanpa PDL."
-        });
-        toast(`Daerah "${rec.nama}" diarsipkan.`, "success");
+        await remove(ref(db, daerahItemPath(date, rec.id)));
+        logAudit(`Hapus Daerah ${LUAR_KOTA_LABEL}`, { id: rec.id, nama: rec.nama }, `Event ${date}`);
+        toast(`Daerah "${rec.nama}" dihapus.`, "success");
       }
     });
-    return;
-  }
-  if (action === "restore") {
-    (async () => {
-      try {
-        const updated = { ...rec, status: STATUS_AKTIF, diarsipkan_pada: "", pdl_terakhir: null };
-        await saveRecord(updated, {
-          action: `Pulihkan Daerah ${LUAR_KOTA_LABEL}`,
-          detail: "Dikembalikan ke daftar aktif."
-        });
-        toast(`Daerah "${rec.nama}" dipulihkan.`, "success");
-      } catch (err) {
-        toast(`Gagal memulihkan: ${err?.message || "coba lagi"}`, "error");
-      }
-    })();
   }
 }
 
@@ -727,7 +771,7 @@ function updatePkAddBtn() {
 }
 
 function fitParkirMap() {
-  const rec = records.find((r) => r.id === pk.recId);
+  const rec = findRecord(pk.recId, pk.date);
   if (!pk.map || !rec) return;
   const layers = [];
   if (rec.koordinat.length >= 3) layers.push(L.polygon(rec.koordinat));
@@ -740,7 +784,7 @@ function fitParkirMap() {
 }
 
 function syncParkirView() {
-  const rec = records.find((r) => r.id === pk.recId);
+  const rec = findRecord(pk.recId, pk.date);
   if (!rec) {
     closeParkirModal();
     return;
@@ -773,14 +817,15 @@ function syncParkirView() {
     }).addTo(pk.layer);
   }
 
-  if (globalPdl) {
-    L.marker([globalPdl.lat, globalPdl.lng], {
+  const pkPdl = pdlOf(pk.date);
+  if (pkPdl) {
+    L.marker([pkPdl.lat, pkPdl.lng], {
       icon: pointIcon("pdl"),
       interactive: false,
       keyboard: false,
       zIndexOffset: -100
     })
-      .bindTooltip(`PDL: ${escapeHtml(globalPdl.nama)}`, { direction: "top", offset: [0, -14] })
+      .bindTooltip(`PDL: ${escapeHtml(pkPdl.nama)}`, { direction: "top", offset: [0, -14] })
       .addTo(pk.layer);
   }
 
@@ -796,7 +841,7 @@ function syncParkirView() {
       const ll = marker.getLatLng();
       const lat = +ll.lat.toFixed(6);
       const lng = +ll.lng.toFixed(6);
-      const cur = records.find((r) => r.id === pk.recId);
+      const cur = findRecord(pk.recId, pk.date);
       const pt = cur?.parkir.find((x) => x.id === p.id);
       if (!cur || !pt) return;
       if (Math.abs(pt.lat - lat) < 1e-7 && Math.abs(pt.lng - lng) < 1e-7) return;
@@ -804,6 +849,7 @@ function syncParkirView() {
       pt.lng = lng;
       try {
         await saveRecord(cur, {
+          date: pk.date,
           action: `Pindah Titik Parkir ${LUAR_KOTA_LABEL}`,
           detail: `${pt.nama}: ${formatCoord(lat, lng)}`
         });
@@ -823,9 +869,9 @@ function syncParkirView() {
 }
 
 async function handlePkMapClick(e) {
-  if (!pk.addMode || !pk.recId) return;
+  if (!pk.addMode || !pk.recId || isReadOnly()) return;
   if (Date.now() - pk.lastMarkerClick < 300) return;
-  const rec = records.find((r) => r.id === pk.recId);
+  const rec = findRecord(pk.recId, pk.date);
   if (!rec) return;
 
   const lat = +e.latlng.lat.toFixed(6);
@@ -842,6 +888,7 @@ async function handlePkMapClick(e) {
   rec.parkir.push(point);
   try {
     await saveRecord(rec, {
+      date: pk.date,
       action: `Tambah Titik Parkir ${LUAR_KOTA_LABEL}`,
       detail: `${nama}: ${formatCoord(lat, lng)}`
     });
@@ -854,9 +901,11 @@ async function handlePkMapClick(e) {
 }
 
 function openParkirModal(recId) {
-  const rec = records.find((r) => r.id === recId);
+  if (isReadOnly()) return;
+  const rec = findRecord(recId, selectedDate);
   if (!rec) return;
   pk.recId = recId;
+  pk.date = selectedDate;
   pk.addMode = false;
   pk.fitPending = true;
   updatePkAddBtn();
@@ -871,13 +920,14 @@ function openParkirModal(recId) {
 
 function closeParkirModal() {
   pk.recId = null;
+  pk.date = "";
   pk.addMode = false;
   pk.fitPending = false;
   parkirModal.classList.add("hidden");
 }
 
 async function renameParkirPoint(recId, pid, value) {
-  const rec = records.find((r) => r.id === recId);
+  const rec = findRecord(recId, pk.date);
   const pt = rec?.parkir.find((p) => p.id === pid);
   if (!rec || !pt) return;
   const val = String(value || "").trim().slice(0, MAX_POINT_NAME_LENGTH);
@@ -891,6 +941,7 @@ async function renameParkirPoint(recId, pid, value) {
   pt.nama = val;
   try {
     await saveRecord(rec, {
+      date: pk.date,
       action: `Ubah Nama Parkir ${LUAR_KOTA_LABEL}`,
       detail: `${old} → ${val}`
     });
@@ -903,19 +954,21 @@ async function renameParkirPoint(recId, pid, value) {
 }
 
 function confirmDeleteParkirPoint(recId, pid) {
-  const rec = records.find((r) => r.id === recId);
+  const rec = findRecord(recId, pk.date);
   const pt = rec?.parkir.find((p) => p.id === pid);
   if (!rec || !pt) return;
+  const date = pk.date;
   openConfirm({
     title: "Hapus titik parkir?",
     text: `Titik parkir "${pt.nama}" akan dihapus dari daerah "${rec.nama}". Tindakan ini tidak bisa dibatalkan.`,
     okText: "Hapus titik",
     okClass: "btn-danger",
     onConfirm: async () => {
-      const cur = records.find((r) => r.id === recId);
+      const cur = findRecord(recId, date);
       if (!cur) return;
       cur.parkir = cur.parkir.filter((p) => p.id !== pid);
       await saveRecord(cur, {
+        date,
         action: `Hapus Titik Parkir ${LUAR_KOTA_LABEL}`,
         detail: `${pt.nama} (${formatCoord(pt.lat, pt.lng)})`
       });
@@ -938,7 +991,6 @@ function makeImportItem(partial) {
     parsed: null,
     existingId: "",
     existingNama: "",
-    existingStatus: "",
     nameValue: "",
     pdlChoice: "keep",
     map: null,
@@ -961,21 +1013,22 @@ function clearImportResults() {
 
 function importPdlNotesHtml(item) {
   const pdl = item.parsed.pdl;
+  const curPdl = eventPdl();
   if (!pdl) {
-    if (globalPdl) {
-      return `<div class="imp-note">Pakai PDL: <strong>${escapeHtml(globalPdl.nama)}</strong>.</div>`;
+    if (curPdl) {
+      return `<div class="imp-note">Pakai PDL: <strong>${escapeHtml(curPdl.nama)}</strong>.</div>`;
     }
     return `<div class="imp-note is-warn">Belum ada titik PDL. Atur di kartu <strong>Titik PDL</strong>.</div>`;
   }
-  if (!globalPdl) {
+  if (!curPdl) {
     return `<div class="imp-note">Atur PDL dari peta: <strong>${escapeHtml(pdl.nama)}</strong> (${escapeHtml(formatCoord(pdl.lat, pdl.lng))}).</div>`;
   }
-  if (samePoint(globalPdl, pdl)) {
-    return `<div class="imp-note">PDL sama (<strong>${escapeHtml(globalPdl.nama)}</strong>).</div>`;
+  if (samePoint(curPdl, pdl)) {
+    return `<div class="imp-note">PDL sama (<strong>${escapeHtml(curPdl.nama)}</strong>).</div>`;
   }
   return `<div class="imp-note is-warn">PDL berbeda. Pilih yang dipakai:</div>
     <div class="imp-pdl-choice">
-      <label class="imp-radio"><input type="radio" name="impPdl_${item.id}" value="keep" ${item.pdlChoice !== "replace" ? "checked" : ""} /><span>Pakai PDL saat ini (${escapeHtml(globalPdl.nama)} — ${escapeHtml(formatCoord(globalPdl.lat, globalPdl.lng))})</span></label>
+      <label class="imp-radio"><input type="radio" name="impPdl_${item.id}" value="keep" ${item.pdlChoice !== "replace" ? "checked" : ""} /><span>Pakai PDL saat ini (${escapeHtml(curPdl.nama)} — ${escapeHtml(formatCoord(curPdl.lat, curPdl.lng))})</span></label>
       <label class="imp-radio"><input type="radio" name="impPdl_${item.id}" value="replace" ${item.pdlChoice === "replace" ? "checked" : ""} /><span>Ganti PDL (${escapeHtml(pdl.nama)} — ${escapeHtml(formatCoord(pdl.lat, pdl.lng))})</span></label>
     </div>`;
 }
@@ -996,17 +1049,14 @@ function importResultHtml(item) {
   }
 
   if (item.status === "duplicate") {
-    const riwayat = item.existingStatus === STATUS_RIWAYAT;
     return `<div class="imp-card is-duplicate" data-imp-id="${item.id}">
       <div class="imp-head">
         <span class="imp-link">${escapeHtml(item.normalizedUrl || item.link)}</span>
         <span class="lk-pill lk-pill-riwayat">Sudah terdaftar</span>
       </div>
-      <div class="imp-note">Link ini sudah terdaftar sebagai <strong>${escapeHtml(item.existingNama)}</strong>${riwayat ? " (riwayat)" : ""}. Satu link My Maps hanya untuk satu daerah.</div>
+      <div class="imp-note">Link ini sudah terdaftar sebagai <strong>${escapeHtml(item.existingNama)}</strong> di event ini.</div>
       <div class="imp-actions">
-        ${riwayat
-          ? `<span class="re-status">Daerah ini ada di riwayat. Pulihkan dulu dari daftar di bawah kalau ingin mengubahnya.</span>`
-          : `<button type="button" class="btn btn-primary btn-sm" data-imp-reimport="${escapeHtml(item.existingId)}">Import Ulang Daerah Ini</button>`}
+        <button type="button" class="btn btn-primary btn-sm" data-imp-reimport="${escapeHtml(item.existingId)}">Import Ulang Daerah Ini</button>
         <button type="button" class="btn btn-ghost btn-sm" data-imp-discard="${item.id}">Buang</button>
       </div>
     </div>`;
@@ -1079,6 +1129,7 @@ function renderImportResults() {
 }
 
 async function handleFetchLinks() {
+  if (!selectedDate || isReadOnly()) return;
   const raw = klLinksInput.value.trim();
   if (!raw) {
     toast("Tempel minimal satu link Google My Maps.", "error");
@@ -1113,7 +1164,7 @@ async function handleFetchLinks() {
       continue;
     }
 
-    const existing = records.find((r) => extractMymapsMid(r.mymaps_url) === mid);
+    const existing = eventRecords().find((r) => extractMymapsMid(r.mymaps_url) === mid);
     if (existing) {
       seen.add(mid);
       importResults.push(makeImportItem({
@@ -1122,8 +1173,7 @@ async function handleFetchLinks() {
         normalizedUrl: normalized,
         status: "duplicate",
         existingId: existing.id,
-        existingNama: existing.nama,
-        existingStatus: existing.status
+        existingNama: existing.nama
       }));
       pushed++;
       dupCount++;
@@ -1188,6 +1238,8 @@ async function handleFetchLinks() {
 
 async function saveNewImport(item) {
   if (!item || item.status !== "ok" || !item.parsed) return;
+  if (!selectedDate || isReadOnly()) return;
+  const date = selectedDate;
   const nameInput = klImportResults.querySelector(`[data-imp-name="${item.id}"]`);
   const nama = String(nameInput ? nameInput.value : item.nameValue).trim().slice(0, MAX_NAME_LENGTH);
   if (!nama) {
@@ -1197,12 +1249,11 @@ async function saveNewImport(item) {
   }
   item.nameValue = nama;
 
-  const existing = records.find((r) => extractMymapsMid(r.mymaps_url) === item.mid);
+  const existing = eventRecords().find((r) => extractMymapsMid(r.mymaps_url) === item.mid);
   if (existing) {
     item.status = "duplicate";
     item.existingId = existing.id;
     item.existingNama = existing.nama;
-    item.existingStatus = existing.status;
     renderImportResults();
     toast(`Link ini sudah terdaftar sebagai "${existing.nama}".`, "error");
     return;
@@ -1216,7 +1267,7 @@ async function saveNewImport(item) {
 
   try {
     const now = nowIso();
-    const newKey = push(ref(db, ROOT_PATH)).key;
+    const newKey = push(ref(db, eventDaerahPath(date))).key;
     const parkir = {};
     item.parsed.parkir.forEach((p, i) => {
       parkir[makeParkirId(i)] = { nama: p.nama, lat: Number(p.lat), lng: Number(p.lng) };
@@ -1224,7 +1275,6 @@ async function saveNewImport(item) {
     const record = {
       nama,
       mymaps_url: item.normalizedUrl,
-      status: STATUS_AKTIF,
       koordinat: item.parsed.koordinat.map((pair) => [Number(pair[0]), Number(pair[1])]),
       dibuat_oleh: session?.email || "",
       dibuat_pada: now,
@@ -1233,7 +1283,8 @@ async function saveNewImport(item) {
     };
     if (Object.keys(parkir).length > 0) record.parkir = parkir;
 
-    const updates = { [`${ROOT_PATH}/${newKey}`]: record };
+    const updates = { [daerahItemPath(date, newKey)]: record };
+    const curPdl = pdlOf(date);
     let pdlNote = "Tanpa PDL.";
     if (item.parsed.pdl) {
       const pdl = {
@@ -1241,12 +1292,12 @@ async function saveNewImport(item) {
         lat: Number(item.parsed.pdl.lat),
         lng: Number(item.parsed.pdl.lng)
       };
-      if (!globalPdl) {
-        updates[PDL_PATH] = pdl;
+      if (!curPdl) {
+        updates[eventPdlPath(date)] = pdl;
         pdlNote = "PDL diatur dari peta.";
-      } else if (!samePoint(globalPdl, pdl)) {
+      } else if (!samePoint(curPdl, pdl)) {
         if (item.pdlChoice === "replace") {
-          updates[PDL_PATH] = pdl;
+          updates[eventPdlPath(date)] = pdl;
           pdlNote = "PDL diganti dari peta.";
         } else {
           pdlNote = "PDL dipertahankan.";
@@ -1282,9 +1333,11 @@ function setReStatus(text, kind = "") {
 }
 
 function openReimportModal(recId) {
-  const rec = records.find((r) => r.id === recId && r.status === STATUS_AKTIF);
+  if (isReadOnly()) return;
+  const rec = findRecord(recId, selectedDate);
   if (!rec) return;
   re.recId = recId;
+  re.date = selectedDate;
   re.parsed = null;
   re.normalizedUrl = "";
   re.warnings = [];
@@ -1311,6 +1364,7 @@ function openReimportModal(recId) {
 function closeReimportModal() {
   if (re.busy) return;
   re.recId = null;
+  re.date = "";
   re.parsed = null;
   reimportModal.classList.add("hidden");
 }
@@ -1321,32 +1375,33 @@ function updateRePdlChoiceVisibility() {
     rePdlChoice.classList.add("hidden");
     return;
   }
+  const curPdl = pdlOf(re.date);
   const checked = reRefreshPdl.checked && !reRefreshPdl.disabled;
-  const conflict = globalPdl && !samePoint(globalPdl, parsed.pdl);
+  const conflict = curPdl && !samePoint(curPdl, parsed.pdl);
   if (conflict) {
     if (checked) {
       rePdlNote.textContent = "PDL berbeda. Pilih yang dipakai:";
       rePdlNote.className = "re-status";
       rePdlChoice.classList.remove("hidden");
-      rePdlKeepText.textContent = `Pakai PDL saat ini (${globalPdl.nama} — ${formatCoord(globalPdl.lat, globalPdl.lng)})`;
+      rePdlKeepText.textContent = `Pakai PDL saat ini (${curPdl.nama} — ${formatCoord(curPdl.lat, curPdl.lng)})`;
       rePdlReplaceText.textContent = `Ganti PDL (${parsed.pdl.nama} — ${formatCoord(parsed.pdl.lat, parsed.pdl.lng)})`;
       rePdlKeep.checked = re.pdlChoice !== "replace";
       rePdlReplace.checked = re.pdlChoice === "replace";
     } else {
-      rePdlNote.textContent = `Pakai PDL (${globalPdl.nama}).`;
+      rePdlNote.textContent = `Pakai PDL (${curPdl.nama}).`;
       rePdlNote.className = "re-status";
       rePdlChoice.classList.add("hidden");
     }
     return;
   }
-  if (!globalPdl) {
+  if (!curPdl) {
     rePdlNote.textContent = checked
       ? "Atur PDL dari peta ini."
       : "PDL tidak diubah.";
     rePdlNote.className = "re-status" + (checked ? " is-ok" : "");
   } else {
     rePdlNote.textContent = checked
-      ? `PDL sama (${globalPdl.nama}).`
+      ? `PDL sama (${curPdl.nama}).`
       : "PDL tidak diubah.";
     rePdlNote.className = "re-status" + (checked ? " is-ok" : "");
   }
@@ -1362,7 +1417,7 @@ function renderReimportMap() {
   re.map.invalidateSize();
   re.layer.clearLayers();
 
-  const rec = records.find((r) => r.id === re.recId);
+  const rec = findRecord(re.recId, re.date);
   const parsed = re.parsed;
   if (!rec || !parsed) return;
   const bounds = [];
@@ -1405,7 +1460,7 @@ function renderReimportMap() {
 }
 
 function renderReimportPreview() {
-  const rec = records.find((r) => r.id === re.recId);
+  const rec = findRecord(re.recId, re.date);
   const parsed = re.parsed;
   if (!rec || !parsed) return;
 
@@ -1441,8 +1496,9 @@ function renderReimportPreview() {
     reRefreshPdl.disabled = true;
     reRefreshPdlWrap.classList.add("is-disabled");
     reRefreshPdlSub.textContent = "Peta ini tidak punya PDL.";
-    rePdlNote.textContent = globalPdl
-      ? `Peta ini tidak punya PDL; pakai (${globalPdl.nama}).`
+    const curPdl = pdlOf(re.date);
+    rePdlNote.textContent = curPdl
+      ? `Peta ini tidak punya PDL; pakai (${curPdl.nama}).`
       : "Peta ini tidak punya PDL.";
     rePdlNote.className = "re-status";
   } else {
@@ -1458,7 +1514,7 @@ function renderReimportPreview() {
 }
 
 async function handleReimportFetch() {
-  const rec = records.find((r) => r.id === re.recId);
+  const rec = findRecord(re.recId, re.date);
   if (!rec) return;
 
   const raw = reLinkInput.value.trim();
@@ -1472,7 +1528,7 @@ async function handleReimportFetch() {
     return;
   }
 
-  const other = records.find((r) => r.id !== rec.id && extractMymapsMid(r.mymaps_url) === mid);
+  const other = eventRecords().find((r) => r.id !== rec.id && extractMymapsMid(r.mymaps_url) === mid);
   if (other) {
     re.parsed = null;
     rePreview.classList.add("hidden");
@@ -1513,7 +1569,8 @@ async function handleReimportFetch() {
 }
 
 async function saveReimport() {
-  const rec = records.find((r) => r.id === re.recId);
+  const date = re.date;
+  const rec = findRecord(re.recId, date);
   const parsed = re.parsed;
   if (!rec || !parsed || re.busy) return;
 
@@ -1541,10 +1598,11 @@ async function saveReimport() {
       }));
     }
 
-    const updates = { [`${ROOT_PATH}/${rec.id}`]: recordToDb(updated) };
+    const updates = { [daerahItemPath(date, rec.id)]: recordToDb(updated) };
     const notes = ["Poligon diperbarui", refreshParkir ? "parkir diperbarui dari KML" : "parkir dipertahankan"];
 
     const refreshPdl = re.refreshPdl && reRefreshPdl.checked && !reRefreshPdl.disabled && Boolean(parsed.pdl);
+    const curPdl = pdlOf(date);
     let pdlNote = "PDL tidak diubah";
     if (refreshPdl) {
       const pdl = {
@@ -1552,12 +1610,12 @@ async function saveReimport() {
         lat: Number(parsed.pdl.lat),
         lng: Number(parsed.pdl.lng)
       };
-      if (!globalPdl) {
-        updates[PDL_PATH] = pdl;
+      if (!curPdl) {
+        updates[eventPdlPath(date)] = pdl;
         pdlNote = "PDL diatur dari peta";
-      } else if (!samePoint(globalPdl, pdl)) {
+      } else if (!samePoint(curPdl, pdl)) {
         if (re.pdlChoice === "replace") {
-          updates[PDL_PATH] = pdl;
+          updates[eventPdlPath(date)] = pdl;
           pdlNote = "PDL diganti dari peta";
         } else {
           pdlNote = "PDL tetap";
@@ -1584,6 +1642,112 @@ async function saveReimport() {
     reSaveBtn.disabled = !re.parsed;
     reSaveBtn.textContent = "Simpan";
   }
+}
+
+// === EVENT: PILIH / BUAT / HAPUS ===
+function setSelectedDate(date) {
+  if (date === selectedDate) return;
+  selectedDate = date;
+  clearImportResults();
+  closeAllModals();
+  onDataChanged();
+}
+
+function updateEventDateStatus() {
+  const val = eventDateInput.value;
+  const today = todayKey();
+  let msg = "Pilih tanggal event.";
+  let kind = "";
+  let ok = false;
+  if (!isValidDateKey(val)) {
+    msg = "Tanggal tidak valid.";
+    kind = "is-error";
+  } else if (val < today) {
+    msg = "Tanggal sudah lewat.";
+    kind = "is-error";
+  } else if (events.some((ev) => ev.date === val)) {
+    msg = "Event di tanggal ini sudah ada.";
+    kind = "is-error";
+  } else {
+    msg = `Event baru: ${formatEventDate(val)}`;
+    kind = "is-ok";
+    ok = true;
+  }
+  eventDateStatus.textContent = msg;
+  eventDateStatus.className = "re-status" + (kind ? " " + kind : "");
+  eventSaveBtn.disabled = !ok;
+}
+
+function openEventModal() {
+  const today = todayKey();
+  eventDateInput.min = today;
+  eventDateInput.value = today;
+  eventSaveBtn.textContent = "Buat";
+  eventModalOpen = true;
+  eventModal.classList.remove("hidden");
+  updateEventDateStatus();
+  setTimeout(() => {
+    eventDateInput.focus();
+  }, 30);
+}
+
+function closeEventModal() {
+  if (eventSaveBtn.disabled && eventSaveBtn.textContent === "Menyimpan…") return;
+  eventModalOpen = false;
+  eventModal.classList.add("hidden");
+}
+
+async function submitEventModal() {
+  const val = eventDateInput.value;
+  const today = todayKey();
+  if (!isValidDateKey(val) || val < today || events.some((ev) => ev.date === val)) {
+    updateEventDateStatus();
+    return;
+  }
+  eventSaveBtn.disabled = true;
+  eventSaveBtn.textContent = "Menyimpan…";
+  try {
+    await set(ref(db, eventPath(val)), {
+      dibuat_oleh: session?.email || "",
+      dibuat_pada: nowIso()
+    });
+    const label = formatEventDate(val);
+    logAudit(`Tambah Event ${LUAR_KOTA_LABEL}`, { id: val, nama: label }, label);
+    eventModalOpen = false;
+    eventModal.classList.add("hidden");
+    pendingSelectDate = val;
+    selectedDate = val;
+    clearImportResults();
+    onDataChanged();
+    toast(`Event ${label} dibuat.`, "success");
+  } catch (err) {
+    pendingSelectDate = "";
+    toast(`Gagal membuat event: ${err?.message || "coba lagi"}`, "error");
+  } finally {
+    eventSaveBtn.disabled = false;
+    eventSaveBtn.textContent = "Buat";
+  }
+}
+
+function handleDeleteEvent() {
+  const date = selectedDate;
+  if (!date || !eventOf(date)) return;
+  const label = formatEventDate(date);
+  const count = eventRecords().length;
+  openConfirm({
+    title: "Hapus event ini?",
+    text: `Event ${label} beserta ${count} daerah dan titik PDL-nya akan dihapus.`,
+    okText: "Hapus Event",
+    okClass: "btn-danger",
+    onConfirm: async () => {
+      await remove(ref(db, eventPath(date)));
+      logAudit(`Hapus Event ${LUAR_KOTA_LABEL}`, { id: date, nama: label }, `${count} daerah dihapus.`);
+      toast(`Event ${label} dihapus.`, "success");
+      pendingSelectDate = "";
+      selectedDate = "";
+      clearImportResults();
+    }
+  });
 }
 
 // === MODAL TEKS & KONFIRMASI ===
@@ -1668,10 +1832,14 @@ function closeAllModals() {
   reimportModal.classList.add("hidden");
   textModal.classList.add("hidden");
   confirmModal.classList.add("hidden");
+  eventModal.classList.add("hidden");
   pk.recId = null;
+  pk.date = "";
   pk.addMode = false;
   re.recId = null;
+  re.date = "";
   re.parsed = null;
+  eventModalOpen = false;
   textCb = null;
   confirmCb = null;
 }
@@ -1682,6 +1850,25 @@ function bindEvents() {
   eventsBound = true;
 
   klRetryBtn.addEventListener("click", () => subscribeData());
+
+  // Event
+  klEventSelect.addEventListener("change", () => setSelectedDate(klEventSelect.value));
+  klNewEventBtn.addEventListener("click", openEventModal);
+  klDeleteEventBtn.addEventListener("click", handleDeleteEvent);
+  eventDateInput.addEventListener("input", updateEventDateStatus);
+  eventDateInput.addEventListener("change", updateEventDateStatus);
+  eventClose.addEventListener("click", closeEventModal);
+  eventCancel.addEventListener("click", closeEventModal);
+  eventSaveBtn.addEventListener("click", submitEventModal);
+  eventDateInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      submitEventModal();
+    }
+  });
+  eventModal.addEventListener("click", (e) => {
+    if (e.target === eventModal) closeEventModal();
+  });
 
   // Saklar fitur
   klFeatureToggle.addEventListener("change", handleFeatureToggle);
@@ -1740,7 +1927,7 @@ function bindEvents() {
     const btn = e.target.closest("[data-rec-action]");
     if (!btn) return;
     const row = btn.closest("[data-rec-id]");
-    const rec = records.find((r) => r.id === row?.dataset.recId);
+    const rec = findRecord(row?.dataset.recId, selectedDate);
     handleRecAction(rec, btn.dataset.recAction);
   });
 
@@ -1831,6 +2018,7 @@ function bindEvents() {
     if (e.key !== "Escape") return;
     if (!confirmModal.classList.contains("hidden")) { closeConfirmModal(); return; }
     if (!textModal.classList.contains("hidden")) { closeTextModal(); return; }
+    if (!eventModal.classList.contains("hidden")) { closeEventModal(); return; }
     if (!reimportModal.classList.contains("hidden")) { closeReimportModal(); return; }
     if (!parkirModal.classList.contains("hidden")) { closeParkirModal(); return; }
     if (!pdlModal.classList.contains("hidden")) { closePdlModal(); }

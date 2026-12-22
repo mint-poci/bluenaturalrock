@@ -1,6 +1,7 @@
 // ============================================================
 // HALAMAN LUAR KOTA (section SPA #pageLuarKota di dashboard & desktop)
-// Peta daerah luar kota, titik parkir, PDL global, riwayat, dan Kirim WA.
+// Satu event = satu tanggal: pilih event, lihat peta daerah, titik parkir,
+// titik PDL event itu, dan Kirim WA. Event yang sudah lewat hanya dilihat.
 // Modul ini dipanggil dari js/app.js & js/desktop.js setelah login
 // (khusus pengguna Tipe 1), mengikuti pola createKpwPage di branch KPW.
 // ============================================================
@@ -13,15 +14,15 @@ import {
   LUAR_KOTA_LABEL,
   FEATURE_FLAG,
   FEATURE_SETTINGS_PATH,
-  ROOT_PATH,
-  PDL_PATH,
-  STATUS_AKTIF,
-  STATUS_RIWAYAT,
+  EVENTS_PATH,
   LUAR_KOTA_COLORS,
   isLuarKotaEditor,
-  normalizeLuarKotaRecord,
+  normalizeEvents,
+  pickEventDate,
+  todayKey,
+  isPastDateKey,
+  formatEventDate,
   normalizeMymapsUrl,
-  resolvePdlForRecord,
   googleMapsPointUrl,
   googleMapsDirectionsUrl,
   centroidOfPolygon,
@@ -51,7 +52,8 @@ export function createLuarKotaPage({ profile = null, user = null } = {}) {
   const lkOffText = document.getElementById("lkOffText");
   const lkOffManageBtn = document.getElementById("lkOffManageBtn");
   const lkContent = document.getElementById("lkContent");
-  const lkShowRiwayat = document.getElementById("lkShowRiwayat");
+  const lkEventSelect = document.getElementById("lkEventSelect");
+  const lkEventBadge = document.getElementById("lkEventBadge");
   const lkList = document.getElementById("lkList");
   const lkMapEl = document.getElementById("lkMap");
 
@@ -75,24 +77,21 @@ export function createLuarKotaPage({ profile = null, user = null } = {}) {
   // === STATE ===
   let eventsBound = false;
   let flagUnsub = null;
-  let recordsUnsub = null;
-  let pdlUnsub = null;
+  let eventsUnsub = null;
 
   let flagsKnown = false;
-  let recordsKnown = false;
-  let pdlKnown = false;
+  let eventsKnown = false;
   let featureActive = false;
   let flagReadError = false;
-  let recordsError = "";
+  let eventsError = "";
 
-  let records = [];
-  let globalPdl = null;
-  let showRiwayat = false;
+  let events = [];
+  let selectedDate = "";
   let selectedId = null;
 
   let map = null;
   let layerGroup = null;
-  const recordLayers = new Map(); // id -> { poly, parkir:[{id, layer}], pdlLayer }
+  const recordLayers = new Map(); // id -> { poly, parkir:[{id, layer}] }
   let visibleKey = "";
 
   // State modal Kirim WA
@@ -144,27 +143,31 @@ export function createLuarKotaPage({ profile = null, user = null } = {}) {
     return String(a.nama || "").localeCompare(String(b.nama || ""), "id", { sensitivity: "base" });
   }
 
-  function activeRecords() {
-    return records.filter((r) => r.status === STATUS_AKTIF).sort(sortRecords);
+  function currentEvent() {
+    return events.find((ev) => ev.date === selectedDate) || null;
   }
 
-  function riwayatRecords() {
-    return records.filter((r) => r.status === STATUS_RIWAYAT).sort(sortRecords);
+  function eventRecords() {
+    const ev = currentEvent();
+    return ev ? [...ev.daerah].sort(sortRecords) : [];
+  }
+
+  function eventPdl() {
+    const ev = currentEvent();
+    return ev ? ev.pdl : null;
   }
 
   // === DATA ===
   function resetSubscriptions() {
     if (flagUnsub) { flagUnsub(); flagUnsub = null; }
-    if (recordsUnsub) { recordsUnsub(); recordsUnsub = null; }
-    if (pdlUnsub) { pdlUnsub(); pdlUnsub = null; }
+    if (eventsUnsub) { eventsUnsub(); eventsUnsub = null; }
     flagsKnown = false;
-    recordsKnown = false;
-    pdlKnown = false;
+    eventsKnown = false;
     featureActive = false;
     flagReadError = false;
-    recordsError = "";
-    records = [];
-    globalPdl = null;
+    eventsError = "";
+    events = [];
+    selectedDate = "";
     selectedId = null;
     visibleKey = "";
     closeWaModal();
@@ -193,37 +196,17 @@ export function createLuarKotaPage({ profile = null, user = null } = {}) {
       }
     );
 
-    recordsUnsub = onValue(
-      ref(db, ROOT_PATH),
+    eventsUnsub = onValue(
+      ref(db, EVENTS_PATH),
       (snap) => {
-        const raw = snap.val() || {};
-        records = Object.entries(raw).map(([key, val]) => normalizeLuarKotaRecord(key, val));
-        recordsError = "";
-        recordsKnown = true;
+        events = normalizeEvents(snap.val());
+        eventsError = "";
+        eventsKnown = true;
         onDataChanged();
       },
       (err) => {
-        recordsError = err?.message || "Tidak bisa membaca data";
-        recordsKnown = true;
-        onDataChanged();
-      }
-    );
-
-    pdlUnsub = onValue(
-      ref(db, PDL_PATH),
-      (snap) => {
-        const raw = snap.val();
-        const lat = Number(raw?.lat);
-        const lng = Number(raw?.lng);
-        globalPdl = raw && Number.isFinite(lat) && Number.isFinite(lng)
-          ? { nama: String(raw.nama || "").trim() || "PDL", lat, lng }
-          : null;
-        pdlKnown = true;
-        onDataChanged();
-      },
-      () => {
-        globalPdl = null;
-        pdlKnown = true;
+        eventsError = err?.message || "Tidak bisa membaca data";
+        eventsKnown = true;
         onDataChanged();
       }
     );
@@ -237,7 +220,7 @@ export function createLuarKotaPage({ profile = null, user = null } = {}) {
   }
 
   function onDataChanged() {
-    if (!flagsKnown || !recordsKnown || !pdlKnown) {
+    if (!flagsKnown || !eventsKnown) {
       showPanel("loading");
       return;
     }
@@ -258,27 +241,52 @@ export function createLuarKotaPage({ profile = null, user = null } = {}) {
       return;
     }
 
-    if (recordsError) {
+    if (eventsError) {
       closeWaModal();
-      lkErrorText.textContent = `Data ${LUAR_KOTA_LABEL} tidak bisa dibaca (${recordsError}). Periksa koneksi internet lalu coba lagi.`;
+      lkErrorText.textContent = `Data ${LUAR_KOTA_LABEL} tidak bisa dibaca (${eventsError}). Periksa koneksi internet lalu coba lagi.`;
       showPanel("error");
       return;
     }
 
     showPanel("content");
 
-    if (selectedId && !records.some((r) => r.id === selectedId)) selectedId = null;
-    if (selectedId && !showRiwayat) {
-      const sel = records.find((r) => r.id === selectedId);
-      if (sel && sel.status === STATUS_RIWAYAT) selectedId = null;
+    if (!selectedDate || !currentEvent()) {
+      selectedDate = pickEventDate(events.map((ev) => ev.date));
     }
+    if (selectedId && !eventRecords().some((r) => r.id === selectedId)) selectedId = null;
 
+    renderEventBar();
     renderList();
     renderMap();
     requestAnimationFrame(() => {
       if (map && !lkContent.classList.contains("hidden")) map.invalidateSize();
     });
     if (waOpen) refreshWaModal();
+  }
+
+  function renderEventBar() {
+    const today = todayKey();
+    if (!lkEventSelect) return;
+    if (events.length === 0) {
+      lkEventSelect.innerHTML = `<option value="">Belum ada event</option>`;
+      lkEventSelect.disabled = true;
+    } else {
+      lkEventSelect.disabled = false;
+      lkEventSelect.innerHTML = events.map((ev) => {
+        const suffix = ev.date === today ? " · Hari ini" : (ev.date < today ? " · Lewat" : "");
+        return `<option value="${ev.date}"${ev.date === selectedDate ? " selected" : ""}>${escapeHtml(formatEventDate(ev.date) + suffix)}</option>`;
+      }).join("");
+    }
+    if (lkEventBadge) {
+      if (!selectedDate) {
+        lkEventBadge.textContent = "";
+        lkEventBadge.className = "lk-pill hidden";
+      } else {
+        const past = isPastDateKey(selectedDate, today);
+        lkEventBadge.textContent = past ? "Sudah lewat" : (selectedDate === today ? "Hari ini" : "Akan datang");
+        lkEventBadge.className = "lk-pill " + (past ? "lk-pill-riwayat" : "lk-pill-aktif");
+      }
+    }
   }
 
   // === PETA UTAMA ===
@@ -297,7 +305,6 @@ export function createLuarKotaPage({ profile = null, user = null } = {}) {
 
   function pointIcon(kind, opts = {}) {
     const cls = ["lk-marker", `lk-marker-${kind}`];
-    if (opts.riwayat) cls.push("is-riwayat");
     if (opts.selectable) cls.push("is-selectable");
     if (opts.selected) cls.push("is-selected");
     const inner = kind === "pdl"
@@ -313,12 +320,12 @@ export function createLuarKotaPage({ profile = null, user = null } = {}) {
     });
   }
 
-  function pointPopupHtml({ kind, nama, lat, lng, riwayat = false }) {
+  function pointPopupHtml({ kind, nama, lat, lng }) {
     const label = kind === "pdl" ? "PDL" : "Parkir";
     const pointUrl = googleMapsPointUrl(lat, lng);
     const routeUrl = googleMapsDirectionsUrl(lat, lng);
     return `<div class="lk-pop">
-    <div class="lk-pop-kind lk-pop-kind-${kind}">${label}${riwayat ? " &middot; Riwayat" : ""}</div>
+    <div class="lk-pop-kind lk-pop-kind-${kind}">${label}</div>
     <div class="lk-pop-title">${escapeHtml(nama)}</div>
     <div class="lk-pop-coord">${escapeHtml(formatCoord(lat, lng))}</div>
     <div class="lk-pop-actions">
@@ -329,12 +336,11 @@ export function createLuarKotaPage({ profile = null, user = null } = {}) {
   }
 
   function polygonPopupHtml(rec) {
-    const isRiwayat = rec.status === STATUS_RIWAYAT;
     const center = centroidOfPolygon(rec.koordinat);
     const link = normalizeMymapsUrl(rec.mymaps_url) || (center ? googleMapsPointUrl(center.lat, center.lng) : "");
     const route = center ? googleMapsDirectionsUrl(center.lat, center.lng) : "";
     return `<div class="lk-pop">
-    <div class="lk-pop-kind lk-pop-kind-daerah">Daerah${isRiwayat ? " &middot; Riwayat" : ""}</div>
+    <div class="lk-pop-kind lk-pop-kind-daerah">Daerah</div>
     <div class="lk-pop-title">${escapeHtml(rec.nama)}</div>
     <div class="lk-pop-coord">${center ? escapeHtml(formatCoord(center.lat, center.lng)) : "Tanpa koordinat"}</div>
     <div class="lk-pop-actions">
@@ -351,27 +357,23 @@ export function createLuarKotaPage({ profile = null, user = null } = {}) {
     layerGroup.clearLayers();
     recordLayers.clear();
 
-    const active = activeRecords();
-    const riwayat = showRiwayat ? riwayatRecords() : [];
-    const visible = active.concat(riwayat);
+    const visible = eventRecords();
+    const pdl = eventPdl();
 
     visible.forEach((rec) => {
-      const isRiwayat = rec.status === STATUS_RIWAYAT;
-      const entry = { poly: null, parkir: [], pdlLayer: null };
+      const entry = { poly: null, parkir: [] };
 
       if (rec.koordinat.length >= 3) {
-        const poly = L.polygon(rec.koordinat, isRiwayat
-          ? { color: "#94a3b8", weight: 2, dashArray: "6 6", fillColor: "#94a3b8", fillOpacity: 0.1 }
-          : {
-              color: LUAR_KOTA_COLORS.daerah,
-              weight: 2.5,
-              fillColor: LUAR_KOTA_COLORS.daerah,
-              fillOpacity: LUAR_KOTA_COLORS.daerahFill
-            });
+        const poly = L.polygon(rec.koordinat, {
+          color: LUAR_KOTA_COLORS.daerah,
+          weight: 2.5,
+          fillColor: LUAR_KOTA_COLORS.daerah,
+          fillOpacity: LUAR_KOTA_COLORS.daerahFill
+        });
         poly.bindTooltip(escapeHtml(rec.nama), {
           permanent: true,
           direction: "center",
-          className: "lk-poly-label" + (isRiwayat ? " is-riwayat" : ""),
+          className: "lk-poly-label",
           pane: "lkPolyLabel",
           interactive: false
         });
@@ -383,42 +385,28 @@ export function createLuarKotaPage({ profile = null, user = null } = {}) {
 
       rec.parkir.forEach((p) => {
         const marker = L.marker([p.lat, p.lng], {
-          icon: pointIcon("parkir", { riwayat: isRiwayat }),
+          icon: pointIcon("parkir"),
           keyboard: false
         });
-        marker.bindPopup(pointPopupHtml({ kind: "parkir", nama: p.nama, lat: p.lat, lng: p.lng, riwayat: isRiwayat }), { maxWidth: 260 });
+        marker.bindPopup(pointPopupHtml({ kind: "parkir", nama: p.nama, lat: p.lat, lng: p.lng }), { maxWidth: 260 });
         marker.addTo(layerGroup);
         entry.parkir.push({ id: p.id, layer: marker });
       });
 
-      if (isRiwayat) {
-        const pdl = resolvePdlForRecord(rec, null);
-        if (pdl) {
-          const marker = L.marker([pdl.lat, pdl.lng], {
-            icon: pointIcon("pdl", { riwayat: true }),
-            keyboard: false
-          });
-          marker.bindPopup(pointPopupHtml({ kind: "pdl", nama: pdl.nama, lat: pdl.lat, lng: pdl.lng, riwayat: true }), { maxWidth: 260 });
-          marker.addTo(layerGroup);
-          entry.pdlLayer = marker;
-        }
-      }
-
       recordLayers.set(rec.id, entry);
     });
 
-    // PDL global: satu titik untuk semua daerah aktif.
-    if (globalPdl && active.length > 0) {
-      const marker = L.marker([globalPdl.lat, globalPdl.lng], {
+    if (pdl) {
+      const marker = L.marker([pdl.lat, pdl.lng], {
         icon: pointIcon("pdl"),
         keyboard: false,
         zIndexOffset: 400
       });
-      marker.bindPopup(pointPopupHtml({ kind: "pdl", nama: globalPdl.nama, lat: globalPdl.lat, lng: globalPdl.lng }), { maxWidth: 260 });
+      marker.bindPopup(pointPopupHtml({ kind: "pdl", nama: pdl.nama, lat: pdl.lat, lng: pdl.lng }), { maxWidth: 260 });
       marker.addTo(layerGroup);
     }
 
-    const key = visible.map((r) => r.id).join("|") + (showRiwayat ? "::riwayat" : "::aktif");
+    const key = selectedDate + "|" + visible.map((r) => r.id).join("|") + "|" + (pdl ? "pdl" : "");
     if (key !== visibleKey) {
       visibleKey = key;
       if (layerGroup.getLayers().length > 0) {
@@ -435,8 +423,6 @@ export function createLuarKotaPage({ profile = null, user = null } = {}) {
   function updateSelectionStyles() {
     recordLayers.forEach((entry, id) => {
       if (!entry.poly) return;
-      const rec = records.find((r) => r.id === id);
-      if (!rec || rec.status === STATUS_RIWAYAT) return;
       if (id === selectedId) {
         entry.poly.setStyle({ weight: 3.5, color: "#1d4ed8", fillOpacity: 0.34 });
         entry.poly.bringToFront();
@@ -456,7 +442,6 @@ export function createLuarKotaPage({ profile = null, user = null } = {}) {
     const layers = [];
     if (entry.poly) layers.push(entry.poly);
     entry.parkir.forEach((p) => layers.push(p.layer));
-    if (entry.pdlLayer) layers.push(entry.pdlLayer);
     if (layers.length === 0) return;
     const bounds = L.featureGroup(layers).getBounds();
     map.fitBounds(bounds, { padding: [36, 36], maxZoom: 15 });
@@ -464,38 +449,30 @@ export function createLuarKotaPage({ profile = null, user = null } = {}) {
 
   // === DAFTAR DAERAH ===
   function renderList() {
-    const active = activeRecords();
-    const riwayat = showRiwayat ? riwayatRecords() : [];
-    const visible = active.concat(riwayat);
+    const visible = eventRecords();
+
+    if (!selectedDate) {
+      const editor = Boolean(session.isEditor);
+      lkList.innerHTML = `<div class="lk-empty">Belum ada event ${escapeHtml(LUAR_KOTA_LABEL)}.${
+        editor ? `<br><a class="btn btn-outline btn-sm" href="kelola-luar-kota.html">Kelola ${escapeHtml(LUAR_KOTA_LABEL)}</a>` : ""
+      }</div>`;
+      return;
+    }
 
     if (visible.length === 0) {
-      const editor = Boolean(session.isEditor);
-      if (records.length === 0) {
-        lkList.innerHTML = `<div class="lk-empty">Belum ada daerah ${escapeHtml(LUAR_KOTA_LABEL)} yang ditambahkan.${
-          editor ? `<br><a class="btn btn-outline btn-sm" href="kelola-luar-kota.html">Kelola ${escapeHtml(LUAR_KOTA_LABEL)}</a>` : ""
-        }</div>`;
-      } else {
-        lkList.innerHTML = `<div class="lk-empty">Tidak ada daerah aktif.${
-          showRiwayat ? "" : "<br>Nyalakan <strong>Tampilkan riwayat</strong> untuk melihat daerah yang sudah diarsipkan."
-        }</div>`;
-      }
+      lkList.innerHTML = `<div class="lk-empty">Belum ada daerah di event ini.</div>`;
       return;
     }
 
     lkList.innerHTML = visible.map((rec) => {
-      const isRiwayat = rec.status === STATUS_RIWAYAT;
       const selected = rec.id === selectedId;
       const cls = ["lk-card"];
-      if (isRiwayat) cls.push("is-riwayat");
       if (selected) cls.push("is-selected");
       return `<article class="${cls.join(" ")}" data-lk-id="${escapeHtml(rec.id)}" tabindex="0" role="button" aria-pressed="${selected}">
       <div class="lk-card-main">
         <div class="lk-card-title">${escapeHtml(rec.nama)}</div>
-        <div class="lk-card-meta">
-          <span class="lk-pill ${isRiwayat ? "lk-pill-riwayat" : "lk-pill-aktif"}">${isRiwayat ? "Riwayat" : "Aktif"}</span>
-        </div>
       </div>
-      ${isRiwayat ? "" : `<div class="lk-card-actions"><button type="button" class="btn btn-success btn-sm lk-wa-btn" data-lk-wa="${escapeHtml(rec.id)}">Kirim WA</button></div>`}
+      <div class="lk-card-actions"><button type="button" class="btn btn-success btn-sm lk-wa-btn" data-lk-wa="${escapeHtml(rec.id)}">Kirim WA</button></div>
     </article>`;
     }).join("");
   }
@@ -513,15 +490,12 @@ export function createLuarKotaPage({ profile = null, user = null } = {}) {
 
   // === MODAL KIRIM WA ===
   function waCheckedRecords() {
-    return activeRecords().filter((r) => wa.daerahIds.has(r.id));
+    return eventRecords().filter((r) => wa.daerahIds.has(r.id));
   }
 
   function getWaPdl() {
-    for (const rec of waCheckedRecords()) {
-      const pdl = resolvePdlForRecord(rec, globalPdl);
-      if (pdl) return pdl;
-    }
-    return null;
+    if (waCheckedRecords().length === 0) return null;
+    return eventPdl();
   }
 
   function getWaParkirList() {
@@ -542,9 +516,9 @@ export function createLuarKotaPage({ profile = null, user = null } = {}) {
   }
 
   function renderWaDaerahList() {
-    const active = activeRecords();
+    const active = eventRecords();
     if (active.length === 0) {
-      waDaerahList.innerHTML = `<div class="lk-empty">Belum ada daerah aktif yang bisa dikirim.</div>`;
+      waDaerahList.innerHTML = `<div class="lk-empty">Belum ada daerah di event ini.</div>`;
       return;
     }
     waDaerahList.innerHTML = active.map((rec) => {
@@ -656,7 +630,7 @@ export function createLuarKotaPage({ profile = null, user = null } = {}) {
       parkir: wa.includeParkir
         ? rec.parkir.filter((p) => wa.parkirSelected.has(`${rec.id}:${p.id}`))
         : [],
-      pdl: wa.includePdl && wa.pdlSelected ? resolvePdlForRecord(rec, globalPdl) : null
+      pdl: wa.includePdl && wa.pdlSelected ? eventPdl() : null
     }));
 
     const msg = buildWhatsAppMessage({
@@ -673,7 +647,7 @@ export function createLuarKotaPage({ profile = null, user = null } = {}) {
   }
 
   function openWaModal(recordId) {
-    const rec = records.find((r) => r.id === recordId && r.status === STATUS_AKTIF);
+    const rec = eventRecords().find((r) => r.id === recordId);
     if (!rec) return;
 
     wa.daerahIds = new Set([recordId]);
@@ -711,7 +685,7 @@ export function createLuarKotaPage({ profile = null, user = null } = {}) {
   }
 
   function refreshWaModal() {
-    const activeIds = new Set(activeRecords().map((r) => r.id));
+    const activeIds = new Set(eventRecords().map((r) => r.id));
     [...wa.daerahIds].forEach((id) => {
       if (!activeIds.has(id)) wa.daerahIds.delete(id);
     });
@@ -730,14 +704,13 @@ export function createLuarKotaPage({ profile = null, user = null } = {}) {
 
     lkRetryBtn.addEventListener("click", () => subscribeData());
 
-    lkShowRiwayat.addEventListener("change", () => {
-      showRiwayat = lkShowRiwayat.checked;
-      if (!showRiwayat && selectedId) {
-        const rec = records.find((r) => r.id === selectedId);
-        if (rec && rec.status === STATUS_RIWAYAT) selectedId = null;
-      }
-      renderList();
-      renderMap();
+    lkEventSelect?.addEventListener("change", () => {
+      if (lkEventSelect.value === selectedDate) return;
+      selectedDate = lkEventSelect.value;
+      selectedId = null;
+      visibleKey = "";
+      closeWaModal();
+      onDataChanged();
     });
 
     lkList.addEventListener("click", (e) => {
