@@ -44,34 +44,6 @@ html[data-theme="dark"] .imp-page {
   padding: 22px 16px 64px;
 }
 
-.imp-page .topbar {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  flex-wrap: wrap;
-  gap: 12px;
-  margin-bottom: 16px;
-}
-.imp-page .brand h1 { font-size: 1.35rem; margin: 0; font-weight: 700; letter-spacing: -0.02em; }
-.imp-page .brand p { margin: 3px 0 0; font-size: 0.86rem; color: var(--text-muted); max-width: 54ch; }
-
-.imp-page .topbar-right { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-
-.imp-page .badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 12px;
-  border-radius: 999px;
-  font-size: 0.78rem;
-  font-weight: 600;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  color: var(--text-muted);
-  white-space: nowrap;
-}
-.imp-page .badge.is-error { color: var(--danger); border-color: rgba(220, 38, 38, 0.3); }
-
 /* ============ TAB ============ */
 .imp-page .tabs {
   display: inline-flex;
@@ -434,10 +406,6 @@ html[data-theme="dark"] .imp-page {
 /* ============ RESPONSIF ============ */
 @media (max-width: 760px) {
   .imp-page .container { padding: 16px 12px 48px; }
-  .imp-page .topbar { flex-direction: column; align-items: stretch; }
-  .imp-page .topbar-right { justify-content: space-between; }
-  .imp-page .brand h1 { font-size: 1.18rem; }
-  .imp-page .brand p { font-size: 0.8rem; }
   .imp-page .grid-3 { grid-template-columns: 1fr; }
   .imp-page .tabs { display: flex; width: 100%; }
   .imp-page .tab { flex: 1; justify-content: center; padding: 9px 10px; }
@@ -492,8 +460,6 @@ html[data-theme="dark"] .imp-page {
 /* ============ MODE SPA ============ */
 #pageImportMaps .container { max-width: 960px; margin: 0 auto; padding: 0.85rem 0.9rem 6.5rem; }
 @media (min-width: 1024px) { #pageImportMaps .container { padding: 1.15rem 1.5rem 1.75rem; } }
-#pageImportMaps .topbar { align-items: center; }
-#pageImportMaps .brand { display: block; }
 #pageImportMaps .actions .btn { width: auto; }
 #pageImportMaps .grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 #pageImportMaps .modal-backdrop { z-index: 1300; grid-template-columns: minmax(0, 1fr); }

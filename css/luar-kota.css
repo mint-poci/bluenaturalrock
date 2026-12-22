@@ -88,39 +88,6 @@ html[data-theme="dark"] .lk-page {
   padding: 20px 16px 64px;
 }
 
-.lk-page .lk-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-  margin-bottom: 16px;
-}
-.lk-page .lk-head h1 {
-  font-size: 1.35rem;
-  margin: 0;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.lk-page .lk-head h1 .lk-head-dot {
-  width: 10px;
-  height: 10px;
-  border-radius: 3px;
-  background: var(--primary);
-  display: inline-block;
-  flex: none;
-}
-.lk-page .lk-head p {
-  margin: 4px 0 0;
-  font-size: 0.86rem;
-  color: var(--text-muted);
-  max-width: 62ch;
-}
-.lk-page .lk-head-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-
 /* ============ TOMBOL ============ */
 .lk-page .btn {
   width: auto;
@@ -818,8 +785,6 @@ html[data-theme="dark"] .lk-page .leaflet-container .lk-pop-actions a.lk-pop-btn
     margin: -4px 0 0;
   }
   .lk-page .lk-map { height: 42vh; min-height: 270px; max-height: 420px; }
-  .lk-page .lk-head h1 { font-size: 1.18rem; }
-  .lk-page .lk-head p { font-size: 0.8rem; }
 }
 
 @media (max-width: 640px) {
@@ -1146,7 +1111,6 @@ html[data-theme="dark"] .lk-page .leaflet-container .lk-pop-actions a.lk-pop-btn
 /* ============ MODE SPA (section #pageLuarKota & #pageKelolaLuarKota di main app) ============ */
 #pageLuarKota .lk-wrap { max-width: none; margin: 0; padding: 0; }
 #pageKelolaLuarKota .lk-wrap { max-width: 920px; margin: 0 auto; padding: 0; }
-#pageKelolaLuarKota .lk-head { margin-bottom: 1rem; }
 #pageKelolaLuarKota .kl-feature-row { align-items: center; flex-wrap: nowrap; }
 #pageKelolaLuarKota .kl-feature-row > div { min-width: 0; }
 #pageKelolaLuarKota .kl-event-row { flex-wrap: nowrap; }

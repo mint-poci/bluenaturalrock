@@ -48,8 +48,6 @@ export function createKelolaLuarKotaPage({ profile = null, user = null } = {}) {
   const isEditor = isLuarKotaEditor(profile, email);
 
   // === ELEMEN ===
-  const klTitle = document.getElementById("klTitle");
-const klViewLink = document.getElementById("klViewLink");
 const klLoading = document.getElementById("klLoading");
 const klError = document.getElementById("klError");
 const klErrorText = document.getElementById("klErrorText");
@@ -139,7 +137,7 @@ const confirmText = document.getElementById("confirmText");
 const confirmCancel = document.getElementById("confirmCancel");
 const confirmOk = document.getElementById("confirmOk");
 
-if (!klContent || !klTitle || !klList) {
+if (!klContent || !klList) {
   return { refresh() {}, destroy() {} };
 }
 
@@ -368,11 +366,7 @@ function resetDataState() {
 }
 
 function start() {
-  klTitle.textContent = `Kelola ${LUAR_KOTA_LABEL}`;
   klFeatureName.textContent = LUAR_KOTA_LABEL;
-  klViewLink.textContent = `Lihat ${LUAR_KOTA_LABEL}`;
-  const wide = Math.max(window.innerWidth || 0, document.documentElement.clientWidth || 0) >= 1024;
-  klViewLink.href = (wide ? "desktop.html" : "dashboard.html") + "?page=pageLuarKota";
   document.querySelectorAll(".kl-feature-label").forEach((el) => { el.textContent = LUAR_KOTA_LABEL; });
   bindEvents();
   subscribeData();

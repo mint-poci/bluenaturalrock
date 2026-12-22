@@ -17,8 +17,6 @@ export function createImportMapsPage({ profile = null, user = null } = {}) {
   const canDelete = isSuper || roleDaerah === 'hamba_daerah' || roleDaerah === 'asisten_hamba_daerah';
 
 // === ELEMEN ===
-const dbStatus = document.getElementById('dbStatus');
-
 const tabImport = document.getElementById('tabImport');
 const tabDelete = document.getElementById('tabDelete');
 const panelImport = document.getElementById('panelImport');
@@ -50,7 +48,7 @@ const deleteCancel = document.getElementById('deleteCancel');
 const deleteConfirm = document.getElementById('deleteConfirm');
 
 const logBox = document.getElementById('logBox');
-if (!dbStatus || !panelImport || !deleteList) {
+if (!panelImport || !deleteList) {
   return { refresh() {}, destroy() {} };
 }
 
@@ -118,12 +116,6 @@ function setTab(name) {
 }
 
 // === DATABASE ===
-function refreshStatusBadge() {
-  const count = Object.keys(territories).length;
-  dbStatus.textContent = `Terhubung • ${count} peta (Terakhir #${maxNomor})`;
-  dbStatus.classList.remove('is-error');
-}
-
 async function loadTerritories() {
   try {
     const snap = await get(ref(db, 'territories'));
@@ -137,12 +129,9 @@ async function loadTerritories() {
     maxNomor = max;
 
     if (!startNomorTouched) startNomorInput.value = String(max + 1);
-    refreshStatusBadge();
     log(`Database terbaca: ${Object.keys(territories).length} peta. Nomor berikutnya otomatis diset ke #${max + 1}.`);
     renderDeleteList();
   } catch (err) {
-    dbStatus.textContent = 'Gagal terhubung';
-    dbStatus.classList.add('is-error');
     log(`ERROR baca Firebase: ${err?.message || err}`);
     toast('Gagal membaca database: ' + (err?.message || 'error'), 'error');
   }
