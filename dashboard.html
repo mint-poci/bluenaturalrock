@@ -53,54 +53,8 @@
     <div class="boot-text">Memuat Terita...</div>
   </div>
 
-  <nav class="top-nav">
-    <div class="brand">
-      <svg class="ico" viewBox="0 0 24 24"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/><line x1="9" y1="3" x2="9" y2="18"/><line x1="15" y1="6" x2="15" y2="21"/></svg>
-      <span id="headerTitle">Terita</span>
-    </div>
-    <div class="nav-actions">
-      <span class="net-pill" id="netStatusPill"><span class="net-pill-dot"></span>Offline</span>
-      <button class="btn-sm" id="switchDesktopBtn" style="display: none; background: rgba(37, 99, 235, 0.12); color: var(--primary); border-color: rgba(37, 99, 235, 0.25);">
-        <svg class="ico ico-sm" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2" ry="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
-        <span>Desktop</span>
-      </button>
-      <button class="btn-sm btn-install" id="installPwaBtn">Install</button>
-      <button class="btn-icon" id="openAuditLogBtn" aria-label="Log Aktivitas" title="Log Aktivitas" style="display: none;">
-        <svg class="ico ico-sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-      </button>
-      <button class="btn-icon" id="notifBellBtn" aria-label="Notifikasi" style="position: relative;">
-        <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
-        <span id="notifBadgeCount" style="display: none; position: absolute; top: -4px; right: -4px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 999px; background: #ef4444; color: #fff; font-size: 0.65rem; font-weight: 700; align-items: center; justify-content: center; line-height: 1; border: 2px solid var(--card);">0</span>
-      </button>
-      <button class="btn-icon" id="themeToggle" aria-label="Ganti Tema">
-        <svg class="ico ico-sm" id="themeIcon" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
-      </button>
-      <div class="profile-menu-wrap" id="profileMenuWrap">
-        <button class="profile-avatar-btn" id="profileMenuBtn" type="button" aria-label="Menu Profil" title="Profil & Akun">
-          <span class="profile-avatar-circle" id="profileAvatarInitials">U</span>
-        </button>
-        <div class="profile-dropdown" id="profileDropdown">
-          <div class="profile-dropdown-header">
-            <div class="profile-dropdown-name" id="profileDropdownName">Pengguna Terita</div>
-            <div class="profile-dropdown-sub" id="profileDropdownEmail">-</div>
-          </div>
-          <button class="profile-dropdown-item" id="openProfileModalBtn" type="button">
-            <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
-            <span>Edit Profil</span>
-          </button>
-          <a class="profile-dropdown-item" id="openImportToolMenu" href="import-mymaps.html" style="display: none; text-decoration: none;">
-            <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M9 20l-5.447-2.724A1 1 0 0 1 3 16.382V5.618a1 1 0 0 1 1.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0 0 21 18.382V7.618a1 1 0 0 0-.553-.894L15 4m0 13V4m0 0L9 7"/></svg>
-            <span>Alat Peta</span>
-          </a>
-          <div class="profile-dropdown-divider"></div>
-          <button class="profile-dropdown-item danger" id="logoutBtn" type="button">
-            <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
-            <span>Keluar</span>
-          </button>
-        </div>
-      </div>
-    </div>
-  </nav>
+  <!-- NAVBAR BERSAMA (dirender oleh js/navbar.js) -->
+  <div id="appNavbar"></div>
 
   <main>
     <!-- HALAMAN 1: BERANDA RINGKAS -->
@@ -330,6 +284,9 @@
             <button type="button" class="fm-mode-btn" data-fm-mode="print">Status Cetak</button>
           </div>
           <span class="fullmap-print-pill" id="fullMapPrintStats">Dicetak: 0 / 0</span>
+          <button type="button" class="fm-lk-toggle" id="fullMapLuarKotaBtn" aria-pressed="false" style="display: none;">
+            <i></i><span id="fullMapLuarKotaBtnText">Luar Kota</span>
+          </button>
         </div>
 
         <div class="map-legend" id="fullMapLegend">
@@ -374,6 +331,7 @@
 
     <!-- HALAMAN 3: KELOLA ANGGOTA -->
     <section id="pageMembers" style="display: none;">
+      <button type="button" class="btn-sm" id="membersBackBtn" style="margin-bottom: 0.6rem;">← Kembali</button>
       <div class="section-card">
         <div class="section-header-row">
           <div>
@@ -468,30 +426,6 @@
       <button class="btn-sm" style="background: var(--primary); color: #fff; border: none;" id="applyBulkBtn">Terapkan</button>
     </div>
   </div>
-
-  <!-- Navigasi Bawah Mobile Floating Pill -->
-  <nav class="bottom-nav">
-    <button class="bnav-btn active" data-page="pageHome">
-      <svg class="ico" viewBox="0 0 24 24"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
-      <span>Beranda</span>
-    </button>
-    <button class="bnav-btn" data-page="pageTerritories">
-      <svg class="ico" viewBox="0 0 24 24"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/><line x1="9" y1="3" x2="9" y2="18"/><line x1="15" y1="6" x2="15" y2="21"/></svg>
-      <span>Daftar</span>
-    </button>
-    <button class="bnav-btn" data-page="pageFullMap">
-      <svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="10" r="3"/><path d="M12 21.7C17.3 17 20 13 20 10a8 8 0 1 0-16 0c0 3 2.7 6.9 8 11.7z"/></svg>
-      <span>Sebaran</span>
-    </button>
-    <button class="bnav-btn" data-page="pageMembers" id="bnavMembers" style="display: none;">
-      <svg class="ico" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-      <span>Anggota</span>
-    </button>
-    <button class="bnav-btn" data-page="pageBulk" id="bnavBulk" style="display: none;">
-      <svg class="ico" viewBox="0 0 24 24"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
-      <span>Bulk</span>
-    </button>
-  </nav>
 
   <!-- Modal Tambah Anggota Baru -->
   <div class="modal-backdrop" id="addMemberModal">
@@ -1040,24 +974,5 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" integrity="sha512-qZvrmS2ekKPF2mSznTQsxqPgnpkI4DNTlrdUmTzrDgektczlKNRRhy5X5AAOnx5S09ydFYWWNSfcEqDTTHgtNA==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
   <script type="module" src="js/app.js"></script>
-  <script>
-    const switchDesktopBtn = document.getElementById("switchDesktopBtn");
-
-    function checkDesktopButtonVisibility() {
-      const viewportWidth = Math.max(window.innerWidth || 0, document.documentElement.clientWidth || 0);
-      if (switchDesktopBtn) {
-        switchDesktopBtn.style.display = viewportWidth >= 1024 ? "inline-flex" : "none";
-      }
-    }
-
-    checkDesktopButtonVisibility();
-    window.addEventListener("resize", checkDesktopButtonVisibility);
-
-    switchDesktopBtn?.addEventListener("click", () => {
-      sessionStorage.removeItem("forceMode");
-      sessionStorage.setItem("forceMode", "desktop");
-      window.location.replace("desktop.html" + window.location.search);
-    });
-  </script>
 </body>
 </html>

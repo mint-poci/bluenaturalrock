@@ -1,11 +1,20 @@
 <!DOCTYPE html>
-<html lang="id">
+<html lang="id" data-theme="light">
 <head>
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem("theme") === "dark" ? "dark" : "light";
+        document.documentElement.setAttribute("data-theme", saved);
+      } catch (e) {}
+    })();
+  </script>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="robots" content="noindex,nofollow" />
   <meta name="theme-color" content="#2563eb" />
   <title>Import Peta My Maps — Terita</title>
+  <link rel="icon" type="image/png" href="icons/icon-192.png" />
   <style>
     :root {
       --bg: #f1f5f9;
@@ -32,8 +41,7 @@
       --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     }
 
-    @media (prefers-color-scheme: dark) {
-      :root {
+    html[data-theme="dark"] {
         --bg: #0b1120;
         --surface: #111827;
         --surface-2: #172033;
@@ -52,8 +60,7 @@
         --danger: #ef4444;
         --danger-hover: #dc2626;
         --danger-soft: rgba(239, 68, 68, 0.14);
-        --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 12px 32px rgba(0, 0, 0, 0.35);
-      }
+      --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 12px 32px rgba(0, 0, 0, 0.35);
     }
 
     * { box-sizing: border-box; }
@@ -689,8 +696,11 @@
       .modal-actions .btn { width: 100%; }
     }
   </style>
+  <link rel="stylesheet" href="css/navbar.css" />
 </head>
-<body>
+<body class="tool-shell">
+  <div id="appNavbar"></div>
+
   <!-- ============ BOOT ============ -->
   <div class="gate" id="gateBoot">
     <div class="gate-card gate-center">
@@ -749,14 +759,6 @@
       </div>
       <div class="topbar-right">
         <div class="badge" id="dbStatus">Memeriksa database…</div>
-        <div class="user-chip">
-          <span class="avatar" id="userAvatar" aria-hidden="true">?</span>
-          <span class="user-meta">
-            <span class="user-name" id="userName">—</span>
-            <span class="user-role" id="userRole">—</span>
-          </span>
-          <button class="btn btn-ghost btn-sm" id="btnLogout" type="button">Keluar</button>
-        </div>
       </div>
     </header>
 
@@ -898,6 +900,7 @@
       getInitials,
       buildActivityEntry
     } from './js/core.js';
+    import { initNavbar } from './js/navbar.js';
 
     // === ELEMEN ===
     const gateBoot = document.getElementById('gateBoot');
@@ -915,10 +918,9 @@
     const btnDeniedLogout = document.getElementById('btnDeniedLogout');
 
     const dbStatus = document.getElementById('dbStatus');
-    const userAvatar = document.getElementById('userAvatar');
-    const userName = document.getElementById('userName');
-    const userRole = document.getElementById('userRole');
-    const btnLogout = document.getElementById('btnLogout');
+
+    // Navbar bersama (mobile: bawah, desktop: atas)
+    const navbar = initNavbar({ variant: 'tool', mode: 'tool' });
 
     const tabImport = document.getElementById('tabImport');
     const tabDelete = document.getElementById('tabDelete');
@@ -1120,12 +1122,7 @@
     });
 
     function enterApp() {
-      userName.textContent = session.name;
-      userRole.textContent = session.isSuper
-        ? 'Super Admin'
-        : (TIPE1_LABELS[session.roleDaerah] || 'Pengguna daerah');
-      userAvatar.textContent = getInitials(session.name);
-
+      navbar.setVisible(true);
       tabDelete.classList.toggle('hidden', !session.canDelete);
       if (!session.canDelete && activeTab === 'delete') activeTab = 'import';
 
@@ -1523,7 +1520,6 @@
       eventsBound = true;
 
       loginForm.addEventListener('submit', handleLogin);
-      btnLogout.addEventListener('click', handleLogout);
       btnDeniedLogout.addEventListener('click', handleLogout);
 
       tabImport.addEventListener('click', () => setTab('import'));

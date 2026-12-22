@@ -685,8 +685,11 @@ export function buildTerritoryListSubText(t, searchQuery = "") {
   return subText;
 }
 
-export function syncFullMapLegend(legendEl, colorMode = "status", { hasTipe1Access = true, userKdl = "" } = {}) {
+export function syncFullMapLegend(legendEl, colorMode = "status", { hasTipe1Access = true, userKdl = "", showLuarKota = false, luarKotaLabel = "Luar Kota" } = {}) {
   if (!legendEl) return;
+  const luarKotaLegend = showLuarKota
+    ? `<span class="legend-luar-kota"><i style="background: #7c3aed;"></i> ${escapeHtml(luarKotaLabel)}</span>`
+    : "";
   if (colorMode === "print") {
     if (hasTipe1Access) {
       legendEl.innerHTML = `
@@ -694,6 +697,7 @@ export function syncFullMapLegend(legendEl, colorMode = "status", { hasTipe1Acce
         <span><i style="background: #06b6d4;"></i> Tegal Timur (Dicetak)</span>
         <span><i style="background: #3b82f6;"></i> Tegal Barat (Dicetak)</span>
         <span><i class="is-dashed" style="background: #f97316;"></i> Belum Dicetak</span>
+        ${luarKotaLegend}
       `;
     } else {
       let kdlColor = "#10b981";
@@ -702,6 +706,7 @@ export function syncFullMapLegend(legendEl, colorMode = "status", { hasTipe1Acce
       legendEl.innerHTML = `
         <span><i style="background: ${kdlColor};"></i> Sudah Dicetak</span>
         <span><i class="is-dashed" style="background: #f97316;"></i> Belum Dicetak</span>
+        ${luarKotaLegend}
       `;
     }
     return;
@@ -714,6 +719,7 @@ export function syncFullMapLegend(legendEl, colorMode = "status", { hasTipe1Acce
     <span><i style="background: #10b981;"></i> Selesai</span>
     <span><i style="background: #ef4444;"></i> Audit</span>
     <span class="legend-hint"><i class="is-dashed-outline"></i> Belum dicetak</span>
+    ${luarKotaLegend}
   `;
 }
 

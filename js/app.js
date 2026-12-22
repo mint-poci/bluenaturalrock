@@ -8,6 +8,16 @@ import {
   updateCurrentUserPassword
 } from "./firebase-config.js";
 import { generateS13Pdf } from "./s13-export.js";
+import { initNavbar } from "./navbar.js";
+import {
+  LUAR_KOTA_LABEL,
+  FEATURE_FLAG,
+  FEATURE_SETTINGS_PATH,
+  ROOT_PATH,
+  STATUS_AKTIF,
+  LUAR_KOTA_COLORS,
+  normalizeLuarKotaRecord
+} from "./luar-kota-core.js";
 import {
   TIPE1_LABELS,
   TIPE2_LABELS,
@@ -114,6 +124,21 @@ let overviewLayers = {};
 let overviewLabelGroup = null;
 let overviewRendered = false;
 let fmSelectedId = null;
+
+// Luar Kota di Peta Sebaran (toggle tidak disimpan — selalu mulai mati)
+let luarKotaEnabled = false;
+let luarKotaFeatureActive = false;
+let luarKotaRecords = [];
+let luarKotaLayers = [];
+let luarKotaUnsub = null;
+let luarKotaFlagsUnsub = null;
+
+const navbar = initNavbar({
+  variant: "mobile",
+  mode: "app",
+  active: "pageHome",
+  onNavigate: (pageId) => window.switchPage?.(pageId)
+});
 
 function isDesktopViewport() {
   return window.innerWidth >= 1024;
@@ -246,11 +271,6 @@ onAuthStateChanged(auth, async (user) => {
   document.getElementById("greetingKdlText").textContent = currentProfile.kdl || "Semua KDL";
 
   if (hasTipe1Access) {
-    const bnavMembers = document.getElementById("bnavMembers");
-    const dnavMembers = document.getElementById("dnavMembers");
-    if (bnavMembers) bnavMembers.style.display = "flex";
-    if (dnavMembers) dnavMembers.style.display = "inline-flex";
-
     const s13Grid = document.getElementById("s13CardGrid");
     if (s13Grid) s13Grid.style.display = "grid";
 
@@ -259,10 +279,9 @@ onAuthStateChanged(auth, async (user) => {
 
     const toolCard = document.getElementById("toolFeatureCard");
     if (toolCard) toolCard.style.display = "flex";
-    const toolMenu = document.getElementById("openImportToolMenu");
-    if (toolMenu) toolMenu.style.display = "flex";
 
     listenS13Logs();
+    initLuarKotaFeature();
   } else {
     const filterKdlSec = document.getElementById("filterKdlSection");
     if (filterKdlSec) filterKdlSec.style.display = "none";
@@ -271,13 +290,6 @@ onAuthStateChanged(auth, async (user) => {
       fullMapKdlSel.value = currentProfile.kdl;
       fullMapKdlSel.disabled = true;
     }
-  }
-
-  if (hasBulkAccess) {
-    const bnavBulk = document.getElementById("bnavBulk");
-    const dnavBulk = document.getElementById("dnavBulk");
-    if (bnavBulk) bnavBulk.style.display = "flex";
-    if (dnavBulk) dnavBulk.style.display = "inline-flex";
   }
 
   if (canEditTerritory) {
@@ -316,9 +328,15 @@ onAuthStateChanged(auth, async (user) => {
   }
 
   const urlParams = new URLSearchParams(window.location.search);
+  const pageParam = urlParams.get("page");
+  const allowedBootPages = ["pageHome", "pageTerritories", "pageFullMap", "pageMembers", "pageBulk"];
+  if (document.getElementById("pageKpw")) allowedBootPages.push("pageKpw");
   uiReadyToPersist = true;
   if (urlParams.get("filter") === "due") {
     openFilteredList("ATTENTION");
+  } else if (pageParam && allowedBootPages.includes(pageParam)) {
+    switchPage(pageParam);
+    try { history.replaceState({}, "", window.location.pathname); } catch (err) { /* abaikan */ }
   } else if (savedUi?.page && savedUi.page !== "pageHome" && document.getElementById(savedUi.page)) {
     switchPage(savedUi.page);
   } else {
@@ -1045,12 +1063,13 @@ document.getElementById("applyBulkBtn")?.addEventListener("click", async (e) => 
 // === NAVIGASI HALAMAN ===
 window.switchPage = function (pageId) {
   if (pageId === "pageMembers" && !hasTipe1Access) return;
+  if (pageId === "pageKpw" && (!hasTipe1Access || !document.getElementById("pageKpw"))) return;
   if (pageId === "pageBulk" && !hasBulkAccess) return;
 
   currentMobilePage = pageId;
   persistMobileUiState();
 
-  ["pageHome", "pageTerritories", "pageFullMap", "pageMembers", "pageBulk"].forEach(p => {
+  ["pageHome", "pageTerritories", "pageFullMap", "pageMembers", "pageKpw", "pageBulk"].forEach(p => {
     const el = document.getElementById(p);
     if (!el) return;
     if (p === pageId) {
@@ -1060,15 +1079,14 @@ window.switchPage = function (pageId) {
     }
   });
 
-  document.querySelectorAll(".bnav-btn, .dnav-btn").forEach(b => {
-    b.classList.toggle("active", b.dataset.page === pageId);
-  });
+  navbar.setActive(pageId);
 
   const titles = {
     pageHome: "Terita",
     pageTerritories: "Daftar Peta",
     pageFullMap: "Peta Sebaran",
     pageMembers: "Anggota",
+    pageKpw: "Kunjungan Pengawas Wilayah",
     pageBulk: "Bulk Editor"
   };
   document.getElementById("headerTitle").textContent = titles[pageId] || "Terita";
@@ -1202,9 +1220,7 @@ document.getElementById("resetFilterModalBtn")?.addEventListener("click", () => 
 
 document.getElementById("resetFilterQuickBtn")?.addEventListener("click", resetAllFilters);
 
-document.querySelectorAll(".bnav-btn, .dnav-btn").forEach(btn => {
-  btn.addEventListener("click", () => switchPage(btn.dataset.page));
-});
+document.getElementById("membersBackBtn")?.addEventListener("click", () => switchPage("pageHome"));
 
 // === PANEL DETAIL & EDITOR PETA ===
 function syncMyMapsButton() {
@@ -1738,7 +1754,9 @@ function syncOverviewModeUI() {
   });
   syncFullMapLegend(document.getElementById("fullMapLegend"), fullMapColorMode, {
     hasTipe1Access,
-    userKdl: currentProfile.kdl
+    userKdl: currentProfile.kdl,
+    showLuarKota: luarKotaFeatureActive && luarKotaEnabled,
+    luarKotaLabel: LUAR_KOTA_LABEL
   });
 }
 
@@ -1823,6 +1841,67 @@ function openFmPreview(id) {
   stage?.classList.add("has-preview");
 }
 
+// === LUAR KOTA DI PETA SEBARAN (toggle default mati, tidak disimpan) ===
+function syncLuarKotaToggleUI() {
+  const btn = document.getElementById("fullMapLuarKotaBtn");
+  if (!btn) return;
+  btn.style.display = luarKotaFeatureActive ? "inline-flex" : "none";
+  btn.classList.toggle("active", luarKotaEnabled);
+  btn.setAttribute("aria-pressed", String(luarKotaEnabled));
+  const textEl = document.getElementById("fullMapLuarKotaBtnText");
+  if (textEl) textEl.textContent = LUAR_KOTA_LABEL;
+}
+
+function initLuarKotaFeature() {
+  if (luarKotaFlagsUnsub) return;
+  luarKotaFlagsUnsub = onValue(
+    ref(db, FEATURE_SETTINGS_PATH),
+    (snap) => {
+      const flags = snap.val() || {};
+      const active = Boolean(flags[FEATURE_FLAG]);
+      if (active === luarKotaFeatureActive) return;
+      luarKotaFeatureActive = active;
+      if (!active) {
+        luarKotaEnabled = false;
+        if (luarKotaUnsub) { luarKotaUnsub(); luarKotaUnsub = null; }
+        luarKotaRecords = [];
+      } else if (!luarKotaUnsub) {
+        luarKotaUnsub = onValue(
+          ref(db, ROOT_PATH),
+          (s) => {
+            const raw = s.val() || {};
+            luarKotaRecords = Object.entries(raw)
+              .map(([key, val]) => normalizeLuarKotaRecord(key, val))
+              .filter((rec) => rec.status === STATUS_AKTIF);
+            if (document.getElementById("pageFullMap")?.style.display === "block") {
+              renderFullOverviewMap(false);
+            }
+          },
+          () => { luarKotaRecords = []; }
+        );
+      }
+      syncLuarKotaToggleUI();
+      if (document.getElementById("pageFullMap")?.style.display === "block") {
+        renderFullOverviewMap(true);
+      }
+    },
+    () => {
+      // Rules belum memuat settings/fitur → fitur dianggap mati.
+      luarKotaFeatureActive = false;
+      luarKotaEnabled = false;
+      luarKotaRecords = [];
+      syncLuarKotaToggleUI();
+    }
+  );
+}
+
+document.getElementById("fullMapLuarKotaBtn")?.addEventListener("click", () => {
+  if (!luarKotaFeatureActive) return;
+  luarKotaEnabled = !luarKotaEnabled;
+  syncLuarKotaToggleUI();
+  renderFullOverviewMap(true);
+});
+
 function renderFullOverviewMap(shouldFit = true) {
   const container = document.getElementById("fullMapContainer");
   if (!container) return;
@@ -1839,6 +1918,8 @@ function renderFullOverviewMap(shouldFit = true) {
 
   Object.values(overviewLayers).forEach(layer => overviewMap.removeLayer(layer));
   overviewLayers = {};
+  luarKotaLayers.forEach(layer => overviewMap.removeLayer(layer));
+  luarKotaLayers = [];
 
   const kdlFilter = document.getElementById("fullMapKdlSelect")?.value || "ALL";
   const statusFilter = document.getElementById("fullMapStatusSelect")?.value || "ALL";
@@ -1897,8 +1978,32 @@ function renderFullOverviewMap(shouldFit = true) {
     boundsList.push(poly.getBounds());
   });
 
+  // Poligon Daerah Luar Kota — hanya muncul saat toggle Luar Kota dinyalakan.
+  if (luarKotaFeatureActive && luarKotaEnabled) {
+    luarKotaRecords.forEach(rec => {
+      if (!rec.koordinat || rec.koordinat.length < 3) return;
+      const poly = L.polygon(rec.koordinat, {
+        color: LUAR_KOTA_COLORS.daerah,
+        weight: 2.5,
+        fillColor: LUAR_KOTA_COLORS.daerah,
+        fillOpacity: LUAR_KOTA_COLORS.daerahFill
+      }).addTo(overviewMap);
+      poly.bindTooltip(escapeHtml(rec.nama), {
+        permanent: true,
+        direction: "center",
+        className: "lk-poly-label",
+        interactive: false
+      });
+      poly.bindPopup(
+        `<strong>${escapeHtml(rec.nama)}</strong><br>Daerah ${escapeHtml(LUAR_KOTA_LABEL)}<br><a href="luar-kota.html" style="color:#7c3aed;font-weight:700;text-decoration:underline;">Buka halaman ${escapeHtml(LUAR_KOTA_LABEL)}</a>`
+      );
+      luarKotaLayers.push(poly);
+      boundsList.push(poly.getBounds());
+    });
+  }
+
   if ((shouldFit || !overviewRendered) && boundsList.length > 0) {
-    const group = new L.featureGroup(Object.values(overviewLayers));
+    const group = new L.featureGroup([...Object.values(overviewLayers), ...luarKotaLayers]);
     overviewMap.fitBounds(group.getBounds(), { padding: [25, 25] });
     overviewRendered = true;
   }
@@ -2275,12 +2380,7 @@ document.getElementById("homeQuickMapBtn")?.addEventListener("click", () => swit
 
 document.getElementById("searchInput")?.addEventListener("input", debounce(renderList, 150));
 document.getElementById("closeModalBtn")?.addEventListener("click", closeModal);
-document.getElementById("logoutBtn")?.addEventListener("click", async () => {
-  await signOut(auth);
-  window.location.href = "index.html";
-});
-
-// === MENU PROFIL & EDIT PROFIL ===
+// === MENU PROFIL & EDIT PROFIL (toggle dropdown & logout dipegang js/navbar.js) ===
 const profileMenuBtn = document.getElementById("profileMenuBtn");
 const profileDropdown = document.getElementById("profileDropdown");
 const profileModal = document.getElementById("profileModal");
@@ -2301,18 +2401,6 @@ function loadProfileUI() {
   const emailEl = document.getElementById("profileDropdownEmail");
   if (emailEl) emailEl.textContent = email;
 }
-
-profileMenuBtn?.addEventListener("click", (e) => {
-  e.stopPropagation();
-  loadProfileUI();
-  profileDropdown?.classList.toggle("open");
-});
-
-document.addEventListener("click", (e) => {
-  if (!e.target.closest("#profileMenuWrap")) {
-    profileDropdown?.classList.remove("open");
-  }
-});
 
 document.getElementById("openProfileModalBtn")?.addEventListener("click", () => {
   profileDropdown?.classList.remove("open");
@@ -2352,20 +2440,8 @@ profileForm?.addEventListener("submit", async (e) => {
 });
 
 // === TEMA GELAP / TERANG ===
-const themeToggle = document.getElementById("themeToggle");
-const themeIcon = document.getElementById("themeIcon");
-const moonSvg = `<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>`;
-const sunSvg = `<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>`;
-
-const savedTheme = localStorage.getItem("theme") || "light";
-document.documentElement.setAttribute("data-theme", savedTheme);
-themeIcon.innerHTML = savedTheme === "dark" ? sunSvg : moonSvg;
-
-themeToggle?.addEventListener("click", () => {
-  const next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
-  document.documentElement.setAttribute("data-theme", next);
-  localStorage.setItem("theme", next);
-  themeIcon.innerHTML = next === "dark" ? sunSvg : moonSvg;
+// Tombol & penerapan tema dipegang js/navbar.js; di sini cukup sinkronkan warna peta.
+window.addEventListener("terita:themechange", () => {
   if (document.getElementById("pageFullMap")?.style.display === "block") {
     syncOverviewHighlight();
   }
