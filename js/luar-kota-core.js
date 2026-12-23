@@ -576,6 +576,29 @@ export function buildWhatsAppMessage({ entries = [], includeDaerah = false, incl
   return out.length > 1 ? out.join("\n") : "";
 }
 
+export function buildPointWhatsAppMessage({ kind = "parkir", nama = "", lat, lng, daerahNama = "" } = {}) {
+  const la = Number(lat);
+  const ln = Number(lng);
+  if (!Number.isFinite(la) || !Number.isFinite(ln)) return "";
+  const pointUrl = googleMapsPointUrl(la, ln);
+  const cleanNama = String(nama || "").trim() || (kind === "pdl" ? "Lokasi PDL" : "Titik Parkir");
+  if (kind === "pdl") {
+    return [
+      `*LOKASI PDL ${LUAR_KOTA_LABEL.toUpperCase()}*`,
+      `📍 ${cleanNama}`,
+      `🗺️ ${pointUrl}`
+    ].join("\n");
+  }
+  const header = daerahNama
+    ? `*PARKIR — ${String(daerahNama).toUpperCase()}*`
+    : `*TITIK PARKIR ${LUAR_KOTA_LABEL.toUpperCase()}*`;
+  return [
+    header,
+    `🅿️ ${cleanNama}`,
+    `🗺️ ${pointUrl}`
+  ].join("\n");
+}
+
 export function buildWhatsAppUrl(message) {
   return `https://wa.me/?text=${encodeURIComponent(String(message || ""))}`;
 }

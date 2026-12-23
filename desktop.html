@@ -743,16 +743,29 @@
             <label class="lk-event-label" for="lkEventSelect">Event</label>
             <select id="lkEventSelect" class="lk-event-select"></select>
             <span class="lk-pill hidden" id="lkEventBadge"></span>
+            <span class="lk-event-summary" id="lkEventSummary"></span>
+            <button type="button" class="btn btn-outline btn-sm lk-wa-all-btn" id="lkWaAllBtn">Kirim WA</button>
           </div>
           <div class="lk-layout">
           <aside class="lk-list-col" aria-label="Daftar daerah luar kota">
             <div class="lk-list-head">
               <h2>Daftar Daerah</h2>
+              <span class="lk-count-pill" id="lkDaerahCount">0</span>
             </div>
             <div class="lk-list" id="lkList"></div>
+            <section class="lk-detail" id="lkDetail" aria-label="Detail lokasi luar kota"></section>
           </aside>
-    
+
           <section class="lk-map-col" aria-label="Peta daerah luar kota">
+            <div class="lk-map-nav" role="group" aria-label="Navigasi antar daerah">
+              <button type="button" class="lk-nav-btn" id="lkPrevBtn" aria-label="Daerah sebelumnya" title="Daerah sebelumnya">&#8249;</button>
+              <div class="lk-nav-info">
+                <span class="lk-nav-label" id="lkNavLabel">Semua daerah</span>
+                <span class="lk-nav-sub" id="lkNavSub">—</span>
+              </div>
+              <button type="button" class="lk-nav-btn" id="lkNextBtn" aria-label="Daerah berikutnya" title="Daerah berikutnya">&#8250;</button>
+              <button type="button" class="lk-nav-fit" id="lkFitAllBtn">Fit semua</button>
+            </div>
             <div class="lk-map-stage">
               <div class="lk-map" id="lkMap"></div>
               <div class="lk-map-legend" aria-label="Legenda peta">

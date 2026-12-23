@@ -28,6 +28,7 @@ import {
   centroidOfPolygon,
   formatCoord,
   buildWhatsAppMessage,
+  buildPointWhatsAppMessage,
   buildWhatsAppUrl
 } from "./luar-kota-core.js";
 
@@ -56,6 +57,15 @@ export function createLuarKotaPage({ profile = null, user = null } = {}) {
   const lkEventBadge = document.getElementById("lkEventBadge");
   const lkList = document.getElementById("lkList");
   const lkMapEl = document.getElementById("lkMap");
+  const lkEventSummary = document.getElementById("lkEventSummary");
+  const lkDaerahCount = document.getElementById("lkDaerahCount");
+  const lkDetail = document.getElementById("lkDetail");
+  const lkPrevBtn = document.getElementById("lkPrevBtn");
+  const lkNextBtn = document.getElementById("lkNextBtn");
+  const lkFitAllBtn = document.getElementById("lkFitAllBtn");
+  const lkNavLabel = document.getElementById("lkNavLabel");
+  const lkNavSub = document.getElementById("lkNavSub");
+  const lkWaAllBtn = document.getElementById("lkWaAllBtn");
 
   const waModal = document.getElementById("waModal");
   const waClose = document.getElementById("waClose");
@@ -93,6 +103,7 @@ export function createLuarKotaPage({ profile = null, user = null } = {}) {
   let layerGroup = null;
   const recordLayers = new Map(); // id -> { poly, parkir:[{id, layer}] }
   let visibleKey = "";
+  let initialFitTimer = null;
 
   // State modal Kirim WA
   const wa = {
@@ -170,6 +181,7 @@ export function createLuarKotaPage({ profile = null, user = null } = {}) {
     selectedDate = "";
     selectedId = null;
     visibleKey = "";
+    if (initialFitTimer) { clearTimeout(initialFitTimer); initialFitTimer = null; }
     closeWaModal();
     recordLayers.clear();
     if (layerGroup) layerGroup.clearLayers();
@@ -258,6 +270,8 @@ export function createLuarKotaPage({ profile = null, user = null } = {}) {
     renderEventBar();
     renderList();
     renderMap();
+    renderNav();
+    renderDetail();
     requestAnimationFrame(() => {
       if (map && !lkContent.classList.contains("hidden")) map.invalidateSize();
     });
@@ -266,6 +280,14 @@ export function createLuarKotaPage({ profile = null, user = null } = {}) {
 
   function renderEventBar() {
     const today = todayKey();
+    const visible = eventRecords();
+    const totalParkir = visible.reduce((sum, r) => sum + r.parkir.length, 0);
+    if (lkEventSummary) {
+      lkEventSummary.textContent = selectedDate
+        ? `${visible.length} daerah · ${totalParkir} titik parkir`
+        : "";
+    }
+    if (lkDaerahCount) lkDaerahCount.textContent = String(visible.length);
     if (!lkEventSelect) return;
     if (events.length === 0) {
       lkEventSelect.innerHTML = `<option value="">Belum ada event</option>`;
@@ -292,7 +314,7 @@ export function createLuarKotaPage({ profile = null, user = null } = {}) {
   // === PETA UTAMA ===
   function initMap() {
     if (map) return;
-    map = L.map("lkMap", { zoomControl: true }).setView(DEFAULT_CENTER, DEFAULT_ZOOM);
+    map = L.map("lkMap", { zoomControl: true, zoomSnap: 0.25, zoomDelta: 0.5 }).setView(DEFAULT_CENTER, DEFAULT_ZOOM);
     L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
       maxZoom: 19,
       attribution: "&copy; OpenStreetMap"
@@ -320,33 +342,58 @@ export function createLuarKotaPage({ profile = null, user = null } = {}) {
     });
   }
 
-  function pointPopupHtml({ kind, nama, lat, lng }) {
+  function pointWaUrl(kind, nama, lat, lng, daerahNama = "") {
+    const msg = buildPointWhatsAppMessage({ kind, nama, lat, lng, daerahNama });
+    return msg ? buildWhatsAppUrl(msg) : "";
+  }
+
+  function daerahWaUrl(rec) {
+    const msg = buildWhatsAppMessage({
+      entries: [{ nama: rec.nama, mymaps_url: rec.mymaps_url, koordinat: rec.koordinat, parkir: [], pdl: null }],
+      includeDaerah: true
+    });
+    return msg ? buildWhatsAppUrl(msg) : "";
+  }
+
+  function pointPopupHtml({ kind, nama, lat, lng, daerahNama = "" }) {
     const label = kind === "pdl" ? "PDL" : "Parkir";
     const pointUrl = googleMapsPointUrl(lat, lng);
     const routeUrl = googleMapsDirectionsUrl(lat, lng);
+    const waUrl = pointWaUrl(kind, nama, lat, lng, daerahNama);
     return `<div class="lk-pop">
     <div class="lk-pop-kind lk-pop-kind-${kind}">${label}</div>
     <div class="lk-pop-title">${escapeHtml(nama)}</div>
     <div class="lk-pop-coord">${escapeHtml(formatCoord(lat, lng))}</div>
+    ${daerahNama ? `<div class="lk-pop-sub">Daerah: ${escapeHtml(daerahNama)}</div>` : ""}
     <div class="lk-pop-actions">
       <button type="button" class="lk-pop-btn" data-lk-copy="${escapeHtml(pointUrl)}">Salin link</button>
       <a class="lk-pop-btn lk-pop-btn-primary" href="${escapeHtml(routeUrl)}" target="_blank" rel="noopener">Rute</a>
     </div>
+    ${waUrl ? `<div class="lk-pop-actions lk-pop-actions-sub">
+      <a class="lk-pop-btn lk-pop-btn-wa" href="${escapeHtml(waUrl)}" target="_blank" rel="noopener">Kirim WA</a>
+    </div>` : ""}
   </div>`;
   }
 
   function polygonPopupHtml(rec) {
     const center = centroidOfPolygon(rec.koordinat);
     const link = normalizeMymapsUrl(rec.mymaps_url) || (center ? googleMapsPointUrl(center.lat, center.lng) : "");
+    const mymapsUrl = normalizeMymapsUrl(rec.mymaps_url);
     const route = center ? googleMapsDirectionsUrl(center.lat, center.lng) : "";
+    const waUrl = daerahWaUrl(rec);
     return `<div class="lk-pop">
     <div class="lk-pop-kind lk-pop-kind-daerah">Daerah</div>
     <div class="lk-pop-title">${escapeHtml(rec.nama)}</div>
     <div class="lk-pop-coord">${center ? escapeHtml(formatCoord(center.lat, center.lng)) : "Tanpa koordinat"}</div>
+    <div class="lk-pop-sub">${rec.parkir.length} titik parkir${rec.koordinat.length >= 3 ? " · ada poligon" : ""}</div>
     <div class="lk-pop-actions">
       ${link ? `<button type="button" class="lk-pop-btn" data-lk-copy="${escapeHtml(link)}">Salin link</button>` : ""}
       ${route ? `<a class="lk-pop-btn lk-pop-btn-primary" href="${escapeHtml(route)}" target="_blank" rel="noopener">Rute</a>` : ""}
     </div>
+    ${mymapsUrl || waUrl ? `<div class="lk-pop-actions lk-pop-actions-sub">
+      ${mymapsUrl ? `<a class="lk-pop-btn" href="${escapeHtml(mymapsUrl)}" target="_blank" rel="noopener">My Maps</a>` : ""}
+      ${waUrl ? `<a class="lk-pop-btn lk-pop-btn-wa" href="${escapeHtml(waUrl)}" target="_blank" rel="noopener">Kirim WA</a>` : ""}
+    </div>` : ""}
   </div>`;
   }
 
@@ -388,7 +435,7 @@ export function createLuarKotaPage({ profile = null, user = null } = {}) {
           icon: pointIcon("parkir"),
           keyboard: false
         });
-        marker.bindPopup(pointPopupHtml({ kind: "parkir", nama: p.nama, lat: p.lat, lng: p.lng }), { maxWidth: 260 });
+        marker.bindPopup(pointPopupHtml({ kind: "parkir", nama: p.nama, lat: p.lat, lng: p.lng, daerahNama: rec.nama }), { maxWidth: 270 });
         marker.addTo(layerGroup);
         entry.parkir.push({ id: p.id, layer: marker });
       });
@@ -402,19 +449,23 @@ export function createLuarKotaPage({ profile = null, user = null } = {}) {
         keyboard: false,
         zIndexOffset: 400
       });
-      marker.bindPopup(pointPopupHtml({ kind: "pdl", nama: pdl.nama, lat: pdl.lat, lng: pdl.lng }), { maxWidth: 260 });
+      marker.bindPopup(pointPopupHtml({ kind: "pdl", nama: pdl.nama, lat: pdl.lat, lng: pdl.lng }), { maxWidth: 270 });
       marker.addTo(layerGroup);
     }
 
     const key = selectedDate + "|" + visible.map((r) => r.id).join("|") + "|" + (pdl ? "pdl" : "");
     if (key !== visibleKey) {
       visibleKey = key;
-      if (layerGroup.getLayers().length > 0) {
-        const bounds = L.featureGroup(layerGroup.getLayers()).getBounds();
-        map.fitBounds(bounds, { padding: [28, 28], maxZoom: 15 });
-      } else {
-        map.setView(DEFAULT_CENTER, DEFAULT_ZOOM);
-      }
+      fitAllBounds(false);
+    }
+
+    if (!initialFitTimer) {
+      initialFitTimer = setTimeout(() => {
+        initialFitTimer = null;
+        if (!map || lkContent.classList.contains("hidden")) return;
+        map.invalidateSize();
+        if (!selectedId) fitAllBounds(false);
+      }, 160);
     }
 
     updateSelectionStyles();
@@ -443,8 +494,137 @@ export function createLuarKotaPage({ profile = null, user = null } = {}) {
     if (entry.poly) layers.push(entry.poly);
     entry.parkir.forEach((p) => layers.push(p.layer));
     if (layers.length === 0) return;
+    map.invalidateSize();
     const bounds = L.featureGroup(layers).getBounds();
-    map.fitBounds(bounds, { padding: [36, 36], maxZoom: 15 });
+    map.fitBounds(bounds, { padding: [36, 36], maxZoom: 16, animate: true });
+  }
+
+  function fitAllBounds(animate = true) {
+    if (!map) return;
+    map.invalidateSize();
+    const layers = layerGroup ? layerGroup.getLayers() : [];
+    if (layers.length > 0) {
+      const bounds = L.featureGroup(layers).getBounds();
+      map.fitBounds(bounds, { padding: [20, 20], maxZoom: 16, animate });
+    } else {
+      map.setView(DEFAULT_CENTER, DEFAULT_ZOOM);
+    }
+  }
+
+  function fitAll({ clearSelection = true } = {}) {
+    if (clearSelection && selectedId) {
+      selectedId = null;
+      lkList.querySelectorAll(".lk-card").forEach((el) => {
+        el.classList.remove("is-selected");
+        el.setAttribute("aria-pressed", "false");
+      });
+      updateSelectionStyles();
+      renderNav();
+      renderDetail();
+    }
+    if (map && !lkContent.classList.contains("hidden")) {
+      map.closePopup();
+      fitAllBounds(true);
+    }
+  }
+
+  function stepDaerah(dir) {
+    const list = eventRecords();
+    if (list.length === 0) return;
+    const idx = list.findIndex((r) => r.id === selectedId);
+    let nextIdx;
+    if (idx === -1) nextIdx = dir > 0 ? 0 : list.length - 1;
+    else nextIdx = (idx + dir + list.length) % list.length;
+    selectRecord(list[nextIdx].id, { focus: true });
+  }
+
+  function renderNav() {
+    const list = eventRecords();
+    const idx = list.findIndex((r) => r.id === selectedId);
+    const totalParkir = list.reduce((s, r) => s + r.parkir.length, 0);
+    if (lkPrevBtn) lkPrevBtn.disabled = list.length === 0;
+    if (lkNextBtn) lkNextBtn.disabled = list.length === 0;
+    if (!lkNavLabel || !lkNavSub) return;
+    if (idx >= 0) {
+      const rec = list[idx];
+      lkNavLabel.textContent = rec.nama;
+      lkNavSub.textContent = `Daerah ${idx + 1} dari ${list.length} · ${rec.parkir.length} titik parkir`;
+    } else {
+      lkNavLabel.textContent = list.length ? "Semua daerah" : "Belum ada daerah";
+      lkNavSub.textContent = list.length ? `${list.length} daerah · ${totalParkir} titik parkir` : "Pilih event lain di atas";
+    }
+  }
+
+  function detailRowHtml({ title, sub, mapsUrl, waUrl }) {
+    const titleHtml = mapsUrl
+      ? `<a class="lk-detail-row-title lk-detail-link" href="${escapeHtml(mapsUrl)}" target="_blank" rel="noopener" title="Buka di Google Maps">${escapeHtml(title)}</a>`
+      : `<span class="lk-detail-row-title">${escapeHtml(title)}</span>`;
+    return `<div class="lk-detail-row">
+      <div class="lk-detail-row-main">
+        ${titleHtml}
+        <div class="lk-detail-row-sub">${escapeHtml(sub)}</div>
+      </div>
+      ${waUrl ? `<a class="lk-mini-wa" href="${escapeHtml(waUrl)}" target="_blank" rel="noopener" title="Kirim WA langsung" aria-label="Kirim WA ${escapeHtml(title)}">Kirim WA</a>` : ""}
+    </div>`;
+  }
+
+  function pointDetailRow(kind, nama, lat, lng, daerahNama = "") {
+    const pointUrl = googleMapsPointUrl(lat, lng);
+    return detailRowHtml({
+      title: nama,
+      sub: formatCoord(lat, lng) + (daerahNama ? ` · ${daerahNama}` : ""),
+      mapsUrl: pointUrl,
+      waUrl: pointWaUrl(kind, nama, lat, lng, daerahNama)
+    });
+  }
+
+  function renderDetail() {
+    if (!lkDetail) return;
+    const list = eventRecords();
+    const pdl = eventPdl();
+
+    // Bagian PDL selalu tampil di event aktif
+    let html = `<div class="lk-detail-sec">
+      <div class="lk-detail-sec-head"><span class="lk-dot lk-dot-pdl"></span><h3>Lokasi PDL</h3></div>
+      ${pdl
+        ? pointDetailRow("pdl", pdl.nama, pdl.lat, pdl.lng)
+        : `<div class="lk-detail-muted">Lokasi PDL belum diatur untuk event ini.</div>`}
+    </div>`;
+
+    const selected = list.find((r) => r.id === selectedId) || null;
+    if (selected) {
+      const center = centroidOfPolygon(selected.koordinat);
+      const mymapsUrl = normalizeMymapsUrl(selected.mymaps_url);
+      const waUrl = daerahWaUrl(selected);
+      const centerUrl = center ? googleMapsPointUrl(center.lat, center.lng) : "";
+      html += `<div class="lk-detail-sec">
+        <div class="lk-detail-sec-head"><span class="lk-dot lk-dot-daerah"></span><h3>Detail Daerah</h3></div>
+        <div class="lk-detail-daerah-name">${escapeHtml(selected.nama)}</div>
+        <div class="lk-detail-daerah-meta">${center ? `Pusat: ${escapeHtml(formatCoord(center.lat, center.lng))}` : "Koordinat belum tersedia"} · ${selected.parkir.length} titik parkir</div>
+        <div class="lk-detail-actions">
+          ${mymapsUrl
+            ? `<a class="btn btn-outline btn-sm" href="${escapeHtml(mymapsUrl)}" target="_blank" rel="noopener">Buka My Maps</a>`
+            : (centerUrl ? `<a class="btn btn-outline btn-sm" href="${escapeHtml(centerUrl)}" target="_blank" rel="noopener">Buka Maps</a>` : "")}
+          ${waUrl ? `<a class="btn btn-success btn-sm" href="${escapeHtml(waUrl)}" target="_blank" rel="noopener">Kirim WA Daerah</a>` : ""}
+        </div>
+        <div class="lk-detail-sub-label">Titik Parkir (${selected.parkir.length})</div>
+        ${selected.parkir.length
+          ? `<div class="lk-detail-rows">${selected.parkir.map((p) => pointDetailRow("parkir", p.nama, p.lat, p.lng)).join("")}</div>`
+          : `<div class="lk-detail-muted">Belum ada titik parkir di daerah ini.</div>`}
+      </div>`;
+    } else {
+      const allParkir = [];
+      list.forEach((rec) => rec.parkir.forEach((p) => allParkir.push({ rec, p })));
+      html += `<div class="lk-detail-sec">
+        <div class="lk-detail-sec-head"><span class="lk-dot lk-dot-parkir"></span><h3>Semua Titik Parkir (${allParkir.length})</h3></div>
+        ${allParkir.length
+          ? `<div class="lk-detail-rows lk-parkir-scroll">${allParkir.map(({ rec, p }) => pointDetailRow("parkir", p.nama, p.lat, p.lng, rec.nama)).join("")}</div>`
+          : `<div class="lk-detail-muted">Belum ada titik parkir di event ini.</div>`}
+        <div class="lk-detail-hint">Tekan ‹ › di atas peta atau pilih daerah untuk melihat detail per daerah.</div>
+      </div>`;
+    }
+
+    lkDetail.innerHTML = html;
   }
 
   // === DAFTAR DAERAH ===
@@ -468,11 +648,18 @@ export function createLuarKotaPage({ profile = null, user = null } = {}) {
       const selected = rec.id === selectedId;
       const cls = ["lk-card"];
       if (selected) cls.push("is-selected");
+      const waUrl = daerahWaUrl(rec);
+      const meta = [
+        `${rec.parkir.length} parkir`,
+        rec.koordinat.length >= 3 ? "poligon" : "tanpa poligon",
+        normalizeMymapsUrl(rec.mymaps_url) ? "My Maps" : ""
+      ].filter(Boolean).join(" · ");
       return `<article class="${cls.join(" ")}" data-lk-id="${escapeHtml(rec.id)}" tabindex="0" role="button" aria-pressed="${selected}">
       <div class="lk-card-main">
         <div class="lk-card-title">${escapeHtml(rec.nama)}</div>
+        <div class="lk-card-sub">${escapeHtml(meta)}</div>
       </div>
-      <div class="lk-card-actions"><button type="button" class="btn btn-success btn-sm lk-wa-btn" data-lk-wa="${escapeHtml(rec.id)}">Kirim WA</button></div>
+      <div class="lk-card-actions">${waUrl ? `<a class="btn btn-success btn-sm lk-wa-btn" data-lk-wa="${escapeHtml(rec.id)}" href="${escapeHtml(waUrl)}" target="_blank" rel="noopener" title="Kirim WA daerah ini langsung">Kirim WA</a>` : ""}</div>
     </article>`;
     }).join("");
   }
@@ -485,6 +672,8 @@ export function createLuarKotaPage({ profile = null, user = null } = {}) {
       el.setAttribute("aria-pressed", String(on));
     });
     updateSelectionStyles();
+    renderNav();
+    renderDetail();
     if (focus) focusRecord(id);
   }
 
@@ -647,10 +836,11 @@ export function createLuarKotaPage({ profile = null, user = null } = {}) {
   }
 
   function openWaModal(recordId) {
-    const rec = eventRecords().find((r) => r.id === recordId);
+    const targetId = recordId || eventRecords()[0]?.id;
+    const rec = eventRecords().find((r) => r.id === targetId);
     if (!rec) return;
 
-    wa.daerahIds = new Set([recordId]);
+    wa.daerahIds = new Set([targetId]);
     wa.includeDaerah = true;
     wa.includePdl = false;
     wa.includeParkir = false;
@@ -714,23 +904,28 @@ export function createLuarKotaPage({ profile = null, user = null } = {}) {
     });
 
     lkList.addEventListener("click", (e) => {
-      const waBtn = e.target.closest("[data-lk-wa]");
-      if (waBtn) {
+      const waLink = e.target.closest("a[data-lk-wa]");
+      if (waLink) {
+        // Anchor <a href="wa.me" target="_blank"> langsung dibuka browser tanpa modal
         e.stopPropagation();
-        openWaModal(waBtn.dataset.lkWa);
         return;
       }
       const card = e.target.closest(".lk-card");
-      if (card) selectRecord(card.dataset.lkId, { focus: true });
+      if (card && !e.target.closest("a, button")) selectRecord(card.dataset.lkId, { focus: true });
     });
 
     lkList.addEventListener("keydown", (e) => {
       if (e.key !== "Enter" && e.key !== " ") return;
       const card = e.target.closest(".lk-card");
-      if (!card || e.target.closest("button")) return;
+      if (!card || e.target.closest("a, button")) return;
       e.preventDefault();
       selectRecord(card.dataset.lkId, { focus: true });
     });
+
+    lkPrevBtn?.addEventListener("click", () => stepDaerah(-1));
+    lkNextBtn?.addEventListener("click", () => stepDaerah(1));
+    lkFitAllBtn?.addEventListener("click", () => fitAll({ clearSelection: true }));
+    lkWaAllBtn?.addEventListener("click", () => openWaModal(null));
 
     // Tombol "Salin link" di popup peta
     document.addEventListener("click", async (e) => {
