@@ -1383,3 +1383,87 @@ html[data-theme="dark"] .lk-page .leaflet-container .lk-pop-actions a.lk-pop-btn
 }
 
 .lk-page .lk-detail-actions .btn-outline { background: transparent; }
+
+/* ============ POLISH: IKON PAPERPLANE & TEKS MINIMAL ============ */
+.lk-page .lk-wa-all-btn {
+  margin-left: auto;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: none;
+  background: #16a34a;
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  flex: none;
+  transition: background 0.15s;
+}
+.lk-page .lk-wa-all-btn:hover { background: #15803d; }
+.lk-page .lk-nav-sub:empty { display: none; }
+.lk-page .lk-nav-label { font-size: 0.88rem; }
+.lk-page .lk-nav-info { display: flex; align-items: baseline; gap: 8px; }
+.lk-page .lk-nav-sub { margin-top: 0; font-size: 0.75rem; font-variant-numeric: tabular-nums; }
+
+.lk-page .lk-mini-wa {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: 50%;
+  background: #16a34a;
+  color: #ffffff;
+  border: 1px solid #16a34a;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  text-decoration: none;
+  transition: background 0.15s, transform 0.12s;
+}
+.lk-page .lk-mini-wa:hover { background: #15803d; border-color: #15803d; color: #ffffff; transform: scale(1.06); }
+html[data-theme="dark"] .lk-page .lk-mini-wa { background: #16a34a; color: #ffffff; border-color: #16a34a; }
+html[data-theme="dark"] .lk-page .lk-mini-wa:hover { background: #15803d; color: #ffffff; }
+
+.lk-page .lk-card-actions .lk-mini-wa { width: 30px; height: 30px; }
+.lk-page .lk-detail-row { padding: 7px 10px; }
+
+.lk-page .lk-detail-daerah-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.lk-page .lk-detail-daerah-head-main { flex: 1; min-width: 0; }
+.lk-page .lk-detail-coord-link { color: inherit; text-decoration: none; }
+.lk-page .lk-detail-coord-link:hover { color: var(--primary); text-decoration: underline; }
+.lk-page .lk-detail-parkir-list { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); }
+
+.lk-page .lk-mymaps-link {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  color: var(--text);
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-decoration: none;
+  background: var(--surface-2);
+}
+.lk-page .lk-mymaps-link:hover { border-color: var(--primary); color: var(--primary); }
+
+.lk-page .lk-pop-title-link { display: block; text-decoration: none; color: #0f172a; }
+.lk-page .lk-pop-title-link:hover { text-decoration: underline; }
+html[data-theme="dark"] .lk-page .lk-pop-title-link { color: #f8fafc; }
+.lk-page .lk-pop-coord { margin-bottom: 9px; }
+.lk-page .lk-pop-actions { align-items: center; }
+.lk-page .leaflet-container .lk-pop-actions .lk-pop-btn.lk-pop-icon {
+  flex: 0 0 32px;
+  width: 32px;
+  padding: 6px 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
