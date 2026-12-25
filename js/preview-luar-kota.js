@@ -5,11 +5,14 @@
 // ============================================================
 
 import { createLuarKotaPage } from "./luar-kota-view.js";
+import { createKelolaBagianPanel } from "./luar-kota-kelola-bagian.js";
+import { normalizeEvents } from "./luar-kota-core.js";
+import { canManageBagianShape } from "./luar-kota-bagian-core.js";
 import { FEATURE_FLAG, todayKey } from "./luar-kota-core.js";
 import { pickNextBagianColor, isBagianFeatureEnabled, BAGIAN_OFF_STORAGE_KEY } from "./luar-kota-bagian-core.js";
 import { showToast } from "./ui.js";
 
-const STORAGE_KEY = "terita_preview_lk_bagian_v1";
+const STORAGE_KEY = "terita_preview_lk_bagian_v2";
 const params = new URLSearchParams(window.location.search);
 
 function resolveVariant() {
@@ -80,7 +83,7 @@ function makeDaerah(id, nama, latMin, latMax, lngMin, lngMax, parkir = []) {
   });
   return {
     nama,
-    mymaps_url: "",
+    mymaps_url: "https://www.google.com/maps/d/viewer?mid=1W6VujVZzB1Y1D1tktLVhO99ZabyOZABr",
     koordinat: rectRing(latMin, latMax, lngMin, lngMax),
     parkir: pMap,
     dibuat_oleh: "preview",
@@ -120,6 +123,7 @@ function addSeedBagian(mapObj, prefix, bagianDefs, stampBase) {
       petugas: b.petugas || "",
       koordinat: b.koordinat,
       warna: b.warna || pickNextBagianColor(Object.keys(mapObj).length ? Object.values(mapObj).slice(0, i) : []),
+      mymaps_url: b.mymapsUrl || "",
       dibuat_oleh: "preview",
       dibuat_pada: iso,
       diperbarui_oleh: "preview",
@@ -138,7 +142,7 @@ function seedEvents() {
   const bag1 = {};
   addSeedBagian(bag1, "d1", [
     // Utara Barat (2x2)
-    { daerahId: "d1_utara_barat", petugas: "Budi Santoso", koordinat: rectRing(-6.89, -6.884, 109.36, 109.368) },
+    { daerahId: "d1_utara_barat", petugas: "Budi Santoso", mymapsUrl: "https://www.google.com/maps/d/viewer?mid=1W6VujVZzB1Y1D1tktLVhO99ZabyOZABr", koordinat: rectRing(-6.89, -6.884, 109.36, 109.368) },
     { daerahId: "d1_utara_barat", petugas: "Wawan", koordinat: rectRing(-6.89, -6.884, 109.368, 109.376) },
     { daerahId: "d1_utara_barat", petugas: "Sari Purnama", koordinat: rectRing(-6.884, -6.878, 109.36, 109.368) },
     { daerahId: "d1_utara_barat", petugas: "", koordinat: rectRing(-6.884, -6.878, 109.368, 109.376) },
@@ -251,6 +255,7 @@ const dataSource = {
       petugas: item.petugas || "",
       koordinat: item.koordinat.map((p) => [p[0], p[1]]),
       warna: item.warna || pickNextBagianColor(new Array(existingCount)),
+      mymaps_url: item.mymaps_url || "",
       dibuat_oleh: session.email,
       dibuat_pada: nowIso,
       diperbarui_oleh: session.email,
@@ -259,6 +264,16 @@ const dataSource = {
     saveState();
     notify();
     return key;
+  },
+  async setBagianMymapsUrl(date, bagianId, mymapsUrl) {
+    if (!session.isEditor) throw Object.assign(new Error("permission_denied"), { code: "PERMISSION_DENIED" });
+    const rec = state.events?.[date]?.bagian?.[bagianId];
+    if (!rec) throw new Error("Bagian tidak ditemukan");
+    rec.mymaps_url = String(mymapsUrl || "").trim();
+    rec.diperbarui_oleh = roleInfo.email;
+    rec.diperbarui_pada = new Date().toISOString();
+    saveState();
+    notify();
   },
   async deleteBagian(date, bagianId) {
     if (!session.isEditor) throw Object.assign(new Error("permission_denied"), { code: "PERMISSION_DENIED" });
@@ -276,6 +291,7 @@ const dataSource = {
         petugas: item.petugas || "",
         koordinat: item.koordinat.map((p) => [p[0], p[1]]),
         warna: item.warna || pickNextBagianColor(new Array(existingCount + i)),
+        mymaps_url: item.mymaps_url || "",
         dibuat_oleh: session.email,
         dibuat_pada: new Date(Date.parse(nowIso) + i).toISOString(),
         diperbarui_oleh: session.email,
@@ -363,6 +379,7 @@ function mountPreviewToolbar() {
     <div class="pv-links">
       <a class="pv-btn${variant === "mobile" ? " is-active" : ""}" href="${withParams({ variant: "mobile" })}">HP</a>
       <a class="pv-btn${variant === "desktop" ? " is-active" : ""}" href="${withParams({ variant: "desktop" })}">Desktop</a>
+      ${canManageBagianShape({ role_daerah: roleInfo.role_daerah }, roleInfo.email) ? `<button type="button" class="pv-btn" id="pvKelolaBtn" title="Buka panel pengelolaan bagian (versi Kelola Luar Kota)" style="font-weight:700;">${previewTab === "kelola" ? "Kembali ke Luar Kota" : "Kelola Bagian"}</button>` : ""}
       <button type="button" class="pv-btn" id="pvSampleKmlBtn" title="Unduh file .kml berisi 2 poligon baru di Daerah Selatan Timur untuk dicoba di tombol Import">Contoh .kml</button>
       <button type="button" class="pv-btn" id="pvBagianModeBtn" title="Saklar kembali ke tampilan Luar Kota lama (data bagian tidak dihapus)" style="font-weight:700;">${isBagianFeatureEnabled() ? "Revert Tampilan Lama" : "Aktifkan Bagian Lagi"}</button>
       <button type="button" class="pv-btn" id="pvResetBtn" title="Hapus semua perubahan di browser dan kembalikan data contoh awal">Reset</button>
@@ -387,6 +404,9 @@ function mountPreviewToolbar() {
   });
   bar.querySelector("#pvSampleKmlBtn")?.addEventListener("click", () => {
     downloadSampleKml();
+  });
+  bar.querySelector("#pvKelolaBtn")?.addEventListener("click", () => {
+    setPreviewTab(previewTab === "kelola" ? "luar" : "kelola");
   });
 }
 
@@ -422,9 +442,107 @@ function downloadSampleKml() {
   showToast("File contoh-bagian-luar-kota.kml diunduh. Pilih file itu di modal Import Bagian.", "success", 5000);
 }
 
+// ---------- mode uji Kelola Bagian (mock) ----------
+let previewTab = params.get("tab") === "kelola" ? "kelola" : "luar";
+const kelolaHost = document.createElement("section");
+kelolaHost.id = "pvKelolaHost";
+kelolaHost.className = "lk-page";
+kelolaHost.style.cssText = "display:none;padding:14px 12px calc(6rem + 24px);";
+kelolaHost.innerHTML = `
+  <div style="max-width:860px;margin:0 auto;">
+    <div class="card" id="pvKelolaHeaderCard">
+      <h2 style="margin:0;">Kelola Luar Kota (Mock)</h2>
+      <p style="margin:6px 0 0;font-size:0.8rem;color:var(--text-muted);">Simulasi halaman Kelola Luar Kota. Panel "Atur Bagian Daerah" di bawah ini persis modul yang muncul di aplikasi utama setelah daftar daerah.</p>
+      <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+        <label for="pvKelolaEventSelect" style="margin:0;font-size:0.78rem;font-weight:700;">Event:</label>
+        <select id="pvKelolaEventSelect" style="width:auto;min-width:200px;flex:0 1 auto;"></select>
+      </div>
+    </div>
+    <section class="card" id="pvKelolaListCard"><h2 style="margin:0;">Daerah Terdaftar</h2><p style="margin:6px 0 0;font-size:0.8rem;color:var(--text-muted);">(Kartu daftar daerah disederhanakan di preview — panel bagian dipasang tepat di bawahnya)</p></section>
+  </div>
+`;
+document.querySelector("main")?.appendChild(kelolaHost);
+
+let kelolaDate = todayKey();
+let kelolaPanel = null;
+let kelolaRawEvents = JSON.parse(JSON.stringify(state.events));
+
+function mountKelolaPanel() {
+  if (kelolaPanel) return;
+  kelolaPanel = createKelolaBagianPanel({
+    hostSection: kelolaHost,
+    insertAfterEl: document.getElementById("pvKelolaListCard"),
+    profile: { role_daerah: roleInfo.role_daerah, name: roleInfo.name, email: roleInfo.email },
+    user: { email: roleInfo.email },
+    dataSource,
+    onDrawRequest: ({ date, daerahId }) => {
+      setPreviewTab("luar");
+      setTimeout(() => {
+        window.dispatchEvent(new CustomEvent("terita:lk-start-draw", { detail: { date, daerahId } }));
+      }, 160);
+    }
+  });
+  const sel = document.getElementById("pvKelolaEventSelect");
+  sel?.addEventListener("change", () => { kelolaDate = sel.value; syncKelolaPanel(); });
+  listeners.add((rawEv) => {
+    kelolaRawEvents = rawEv || {};
+    if (previewTab === "kelola") syncKelolaPanel();
+  });
+}
+
+function syncKelolaPanel() {
+  if (!kelolaPanel) return;
+  const norm = normalizeEvents(kelolaRawEvents);
+  const dates = norm.map((ev) => ev.date);
+  if (!dates.includes(kelolaDate)) kelolaDate = dates[0] || "";
+  const sel = document.getElementById("pvKelolaEventSelect");
+  if (sel) {
+    const prevHtml = sel.innerHTML;
+    const nextHtml = norm.map((ev) => `<option value="${ev.date}"${ev.date === kelolaDate ? " selected" : ""}>${ev.date}</option>`).join("");
+    if (prevHtml !== nextHtml) sel.innerHTML = nextHtml;
+  }
+  const dList = norm.find((ev) => ev.date === kelolaDate)?.daerah || [];
+  kelolaPanel.update({
+    visible: Boolean(previewTab === "kelola" && kelolaDate),
+    date: kelolaDate,
+    daerahList: dList,
+    rawEventsMap: kelolaRawEvents,
+    eventDates: dates,
+    readOnly: false
+  });
+}
+
+function setPreviewTab(next) {
+  previewTab = next;
+  const mainEl = document.querySelector("main");
+  const lkSec = document.getElementById("pageLuarKota");
+  if (previewTab === "kelola") {
+    mountKelolaPanel();
+    lkSec.style.display = "none";
+    kelolaHost.style.display = "block";
+    if (mainEl) { mainEl.style.display = "block"; mainEl.style.overflow = "visible"; }
+    document.body.style.overflow = "auto";
+    document.body.style.height = "auto";
+    syncKelolaPanel();
+  } else {
+    kelolaHost.style.display = "none";
+    kelolaPanel?.closeModals();
+    lkSec.style.display = "block";
+    document.body.style.overflow = "";
+    document.body.style.height = "";
+    if (mainEl) { mainEl.style.display = ""; mainEl.style.overflow = ""; }
+  }
+  mountPreviewToolbar();
+}
+
 // ---------- jalankan ----------
 mountPreviewNavbar();
-mountPreviewToolbar();
+if (previewTab === "kelola") {
+  mountPreviewToolbar();
+  setPreviewTab("kelola");
+} else {
+  mountPreviewToolbar();
+}
 
 const section = document.getElementById("pageLuarKota");
 if (section) section.style.display = "block";
@@ -435,4 +553,4 @@ const page = createLuarKotaPage({
   dataSource
 });
 
-window.__previewLuarKota = { page, dataSource, variant, role: roleInfo };
+window.__previewLuarKota = { page, dataSource, variant, role: roleInfo, setPreviewTab, getPreviewTab: () => previewTab };

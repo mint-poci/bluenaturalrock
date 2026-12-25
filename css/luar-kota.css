@@ -1944,3 +1944,225 @@ body.lk-bagian-screen #pageLuarKota .lk-list-col {
   body.lk-bagian-screen #pageLuarKota .lk-map-stage { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
   body.lk-bagian-screen #pageLuarKota .lk-map { flex: 1 1 auto; height: auto !important; min-height: 0; max-height: none; }
 }
+
+
+/* ============================================================
+   MOBILE ACCORDION REVISION & KELOLA BAGIAN PANEL (2026-12)
+   Fokus HP: peta & info full-width kiri-kanan, di bawah peta hanya
+   3 accordion (Titik Kumpul, Parkir, Penugasan Daerah) buka satu-satu.
+   ============================================================ */
+
+@media (max-width: 1023px) {
+  body.lk-bagian-screen main {
+    max-width: none !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0.35rem 8px 0 !important;
+  }
+  body.lk-bagian-screen #pageLuarKota .lk-event-bar { width: 100% !important; margin-left: 0 !important; margin-right: 0 !important; }
+  body.lk-bagian-screen #pageLuarKota .lk-event-select { width: 100% !important; max-width: none !important; }
+  body.lk-bagian-screen #pageLuarKota .lk-layout {
+    align-items: stretch !important;
+    width: 100% !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    gap: 8px;
+  }
+  body.lk-bagian-screen #pageLuarKota .lk-map-col,
+  body.lk-bagian-screen #pageLuarKota .lk-map-stage,
+  body.lk-bagian-screen #pageLuarKota .lk-draw-bar {
+    width: 100% !important;
+    max-width: none !important;
+    align-self: stretch !important;
+    margin-left: 0 !important;
+    margin-right: 0 !important;
+  }
+  body.lk-bagian-screen #pageLuarKota .lk-map { width: 100% !important; height: clamp(205px, 31dvh, 330px); min-height: 195px; }
+  body.lk-bagian-screen #pageLuarKota .lk-list-col {
+    width: 100% !important;
+    max-width: none !important;
+    align-self: stretch !important;
+    margin: 0 !important;
+    padding-left: 0 !important;
+    padding-right: 0 !important;
+    padding-bottom: var(--lk-bottom-reserve, 104px) !important;
+  }
+  body.lk-bagian-screen #pageLuarKota .lk-list-head,
+  body.lk-bagian-screen #pageLuarKota .lk-list { display: none !important; }
+  body.lk-bagian-screen #pageLuarKota .lk-detail {
+    order: -1 !important;
+    width: 100% !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+  }
+  body.lk-bagian-screen #pageLuarKota .lk-detail.is-mobile-acc { display: block; }
+}
+
+.lk-page .lk-detail.is-mobile-acc { background: transparent; border: none; padding: 0; box-shadow: none; }
+.lk-page .lk-acc-list { display: flex; flex-direction: column; gap: 8px; width: 100%; }
+.lk-page .lk-acc {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 13px;
+  overflow: hidden;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+}
+.lk-page .lk-acc.is-open { border-color: rgba(37, 99, 235, 0.34); }
+.lk-page .lk-acc-head {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 13px 14px;
+  background: var(--surface);
+  color: var(--text);
+  border: none;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.lk-page .lk-acc-head:hover, .lk-page .lk-acc-head:active { background: var(--hover); }
+.lk-page .lk-acc-title { flex: none; font-size: 0.92rem; font-weight: 800; color: var(--text); letter-spacing: -0.01em; }
+.lk-page .lk-acc-meta {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 0.73rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  text-align: right;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lk-page .lk-acc-chev { flex: none; color: var(--text-muted); transition: transform 0.18s ease, color 0.18s ease; }
+.lk-page .lk-acc.is-open .lk-acc-chev { transform: rotate(-90deg); color: var(--primary); }
+.lk-page .lk-acc.is-open .lk-acc-head { border-bottom: 1px solid var(--border); background: var(--surface-2); }
+.lk-page .lk-acc-body { padding: 6px 7px 8px; display: flex; flex-direction: column; gap: 3px; }
+
+.lk-page .lk-bacc-line { display: flex; align-items: center; gap: 6px; width: 100%; }
+.lk-page .lk-bacc-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 9px;
+  border-radius: 10px;
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--text);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.lk-page .lk-bacc-main:hover { background: var(--hover); }
+.lk-page .lk-bacc-main.is-active { background: var(--primary-soft); border-color: rgba(37, 99, 235, 0.25); }
+.lk-page .lk-bacc-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.lk-page .lk-bacc-name { font-size: 0.87rem; font-weight: 700; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lk-page .lk-bacc-sub { font-size: 0.71rem; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lk-page .lk-bacc-wa {
+  flex: none;
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--primary);
+  background: var(--primary-soft);
+  border: 1px solid rgba(37, 99, 235, 0.14);
+  text-decoration: none;
+}
+.lk-page .lk-bacc-wa:hover, .lk-page .lk-bacc-wa:active { background: rgba(37, 99, 235, 0.2); color: var(--primary-hover); }
+.lk-page .lk-bacc-wa svg { width: 17px; height: 17px; }
+
+.lk-page .lk-bacc-item { border: 1px solid transparent; border-radius: 11px; }
+.lk-page .lk-bacc-item.is-expanded { background: var(--surface-2); border-color: var(--border); margin: 2px 0; padding-bottom: 9px; }
+.lk-page .lk-bacc-edit { padding: 0 10px 0 12px; }
+.lk-page .lk-bacc-edit input {
+  width: 100% !important;
+  min-height: 42px !important;
+  margin: 2px 0 8px !important;
+  background: var(--input-bg) !important;
+  color: var(--text) !important;
+  font-weight: 600 !important;
+  font-size: 0.92rem !important;
+}
+.lk-page .lk-bacc-edit-btns { display: flex; flex-wrap: wrap; gap: 6px; }
+.lk-page .lk-bacc-edit-btns .btn { width: auto !important; min-height: 38px; }
+.lk-page .lk-bacc-empty, .lk-page .lk-bacc-note { padding: 10px 10px; font-size: 0.8rem; color: var(--text-muted); }
+
+.lk-page .lk-draw-bar { width: 100%; }
+
+/* ============================================================
+   PANEL ATUR BAGIAN DAERAH (di halaman Kelola Luar Kota)
+   ============================================================ */
+.lk-page .kl-bagian-panel-card { margin-top: 16px; }
+.lk-page .kl-bag-sub { margin: 6px 0 0; font-size: 0.8rem; color: var(--text-muted); line-height: 1.45; }
+.lk-page .kl-bag-top-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+.lk-page .kl-bag-top-actions .btn { width: auto; }
+.lk-page .kl-bag-ro-note {
+  margin: 10px 0; padding: 8px 11px; border-radius: 10px;
+  background: var(--warning-soft); color: var(--warning);
+  font-size: 0.78rem; font-weight: 600;
+}
+.lk-page .kl-bag-guide {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 11px 13px;
+  margin: 10px 0 14px;
+  font-size: 0.79rem;
+  color: var(--text);
+  line-height: 1.5;
+}
+.lk-page .kl-bag-guide-title { font-weight: 800; margin-bottom: 4px; }
+.lk-page .kl-bag-guide ol { margin: 4px 0 6px; padding-left: 19px; }
+.lk-page .kl-bag-guide li { margin-bottom: 3px; }
+.lk-page .kl-bag-guide code {
+  font-family: var(--mono); font-size: 0.73rem;
+  background: rgba(37, 99, 235, 0.09); color: var(--primary);
+  padding: 1px 5px; border-radius: 5px;
+}
+.lk-page .kl-bag-guide-note { font-size: 0.74rem; color: var(--text-muted); }
+
+.lk-page .kl-bag-groups { display: flex; flex-direction: column; gap: 10px; }
+.lk-page .kl-bag-group { border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: var(--surface); }
+.lk-page .kl-bag-group summary {
+  list-style: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 13px;
+  background: var(--surface-2);
+  user-select: none;
+}
+.lk-page .kl-bag-group summary::-webkit-details-marker { display: none; }
+.lk-page .kl-bag-group-title { font-size: 0.88rem; font-weight: 800; color: var(--text); }
+.lk-page .kl-bag-group-meta { font-size: 0.72rem; font-weight: 600; color: var(--text-muted); }
+.lk-page .kl-bag-group-body { padding: 9px; display: flex; flex-direction: column; gap: 9px; }
+
+.lk-page .kl-bag-item { border: 1px solid var(--border); border-radius: 11px; padding: 10px 11px; background: var(--surface); }
+.lk-page .kl-bag-item-top { display: flex; align-items: center; gap: 9px; }
+.lk-page .kl-bag-item-titles { flex: 1 1 auto; min-width: 0; }
+.lk-page .kl-bag-item-name { font-size: 0.9rem; font-weight: 800; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lk-page .kl-bag-item-sub { font-size: 0.72rem; color: var(--text-muted); }
+.lk-page .kl-bag-status { flex: none; font-size: 0.67rem; font-weight: 700; padding: 3px 8px; border-radius: 999px; white-space: nowrap; }
+.lk-page .kl-bag-status.is-linked { background: rgba(16, 185, 129, 0.15); color: #059669; }
+html[data-theme="dark"] .lk-page .kl-bag-status.is-linked { color: #34d399; }
+.lk-page .kl-bag-status.is-empty { background: var(--warning-soft); color: var(--warning); }
+
+.lk-page .kl-bag-url-row { display: flex; align-items: center; gap: 6px; margin-top: 9px; }
+.lk-page .kl-bag-url-input { flex: 1 1 auto; min-width: 0; min-height: 38px !important; font-size: 0.8rem !important; margin: 0 !important; }
+.lk-page .kl-bag-save-url-btn { flex: none; width: auto !important; min-height: 38px; }
+.lk-page .kl-bag-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
+.lk-page .kl-bag-actions .btn { width: auto !important; }
+.lk-page .kl-bag-del-btn { margin-left: auto; font-size: 0.78rem; padding: 6px 4px; }

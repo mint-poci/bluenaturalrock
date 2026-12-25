@@ -36,6 +36,7 @@ import {
   daerahItemPath,
   formatCoord
 } from "./luar-kota-core.js";
+import { createKelolaBagianPanel } from "./luar-kota-kelola-bagian.js";
 
 const DEFAULT_CENTER = [-6.9, 109.2];
 const DEFAULT_ZOOM = 10;
@@ -156,6 +157,8 @@ let flagUnsub = null;
 let eventsUnsub = null;
 let flagsKnown = false;
 let eventsKnown = false;
+let rawEventsMap = {};
+let bagianPanel = null;
 let featureActive = false;
 let flagReadError = false;
 let eventsError = "";
@@ -358,6 +361,8 @@ function resetDataState() {
   flagReadError = false;
   eventsError = "";
   events = [];
+  rawEventsMap = {};
+  bagianPanel?.closeModals();
   selectedDate = "";
   pendingSelectDate = "";
   featureBusy = false;
@@ -396,7 +401,8 @@ function subscribeData() {
   eventsUnsub = onValue(
     ref(db, EVENTS_PATH),
     (snap) => {
-      events = normalizeEvents(snap.val());
+      rawEventsMap = snap.val() || {};
+      events = normalizeEvents(rawEventsMap);
       eventsError = "";
       eventsKnown = true;
       onDataChanged();
@@ -411,10 +417,12 @@ function subscribeData() {
 
 function onDataChanged() {
   if (!flagsKnown || !eventsKnown) {
+    bagianPanel?.update({ visible: false });
     showKlPanel("loading");
     return;
   }
   if (eventsError) {
+    bagianPanel?.update({ visible: false });
     showKlPanel("error");
     klErrorText.textContent = `Data ${LUAR_KOTA_LABEL} tidak bisa dibaca (${eventsError}). Pastikan database.rules.json sudah dipublikasikan dan koneksi internet tersambung.`;
     return;
@@ -430,6 +438,16 @@ function onDataChanged() {
   renderEventCard();
   renderPdlCard();
   renderList();
+  if (bagianPanel) {
+    bagianPanel.update({
+      visible: Boolean(isEditor && selectedDate && events.length > 0),
+      date: selectedDate,
+      daerahList: eventOf(selectedDate)?.daerah || [],
+      rawEventsMap,
+      eventDates: events.map((ev) => ev.date),
+      readOnly: isReadOnly()
+    });
+  }
   if (pk.recId) syncParkirView();
 }
 
@@ -1827,6 +1845,7 @@ function closeAllModals() {
   textModal.classList.add("hidden");
   confirmModal.classList.add("hidden");
   eventModal.classList.add("hidden");
+  bagianPanel?.closeModals();
   pk.recId = null;
   pk.date = "";
   pk.addMode = false;
@@ -2019,10 +2038,26 @@ function bindEvents() {
   });
 }
 
+  bagianPanel = createKelolaBagianPanel({
+    hostSection: document.getElementById("pageKelolaLuarKota") || klContent.parentElement,
+    insertAfterEl: klListCard,
+    profile,
+    user,
+    onDrawRequest: ({ date, daerahId }) => {
+      closeAllModals();
+      if (typeof window.switchPage === "function") window.switchPage("pageLuarKota");
+      setTimeout(() => {
+        window.dispatchEvent(new CustomEvent("terita:lk-start-draw", { detail: { date, daerahId } }));
+      }, 130);
+    }
+  });
+
   start();
   return {
     // Data sudah tersambung lewat listener; jangan subscribe ulang tiap pindah halaman.
-    refresh() {},
-    destroy() { resetDataState(); }
+    refresh() {
+      if (bagianPanel) bagianPanel.closeModals();
+    },
+    destroy() { resetDataState(); bagianPanel?.update({ visible: false }); }
   };
 }

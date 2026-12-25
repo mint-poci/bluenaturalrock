@@ -1,4 +1,4 @@
-const CACHE_NAME = "terita-shell-v17";
+const CACHE_NAME = "terita-shell-v18";
 const SHELL_ASSETS = [
   "./",
   "./index.html",
@@ -24,6 +24,7 @@ const SHELL_ASSETS = [
   "./js/luar-kota-bagian-core.js",
   "./js/luar-kota-data.js",
   "./js/luar-kota-view.js",
+  "./js/luar-kota-kelola-bagian.js",
   "./js/kelola-luar-kota-view.js",
   "./js/import-mymaps.js",
   "./js/s13-export.js",

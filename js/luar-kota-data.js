@@ -25,6 +25,7 @@ import {
   bagianItemPath,
   pickNextBagianColor
 } from "./luar-kota-bagian-core.js";
+import { normalizeMymapsUrl } from "./luar-kota-core.js";
 
 export function createFirebaseLuarKotaDataSource({ getContext } = {}) {
   const emailOf = () => String(auth.currentUser?.email || getContext?.()?.email || "").toLowerCase();
@@ -98,7 +99,23 @@ export function createFirebaseLuarKotaDataSource({ getContext } = {}) {
       );
     },
 
-    async createBagian(date, { daerah_id = "", petugas = "", koordinat = [], warna = "" } = {}, existingCount = 0) {
+    async setBagianMymapsUrl(date, bagianId, mymapsUrl) {
+      const clean = normalizeMymapsUrl(mymapsUrl) || "";
+      const nowIso = new Date().toISOString();
+      const base = `${bagianItemPath(date, bagianId)}`;
+      await update(ref(db), {
+        [`${base}/mymaps_url`]: clean,
+        [`${base}/diperbarui_oleh`]: emailOf(),
+        [`${base}/diperbarui_pada`]: nowIso
+      });
+      logActivity(
+        clean ? "Simpan Link My Maps Bagian" : "Hapus Link My Maps Bagian",
+        clean ? `Link My Maps bagian: ${clean}` : "Link My Maps bagian dikosongkan",
+        clean || `Bagian ${bagianId}`
+      );
+    },
+
+    async createBagian(date, { daerah_id = "", petugas = "", koordinat = [], warna = "", mymaps_url = "" } = {}, existingCount = 0) {
       const nowIso = new Date().toISOString();
       const key = push(ref(db, bagianPath(date))).key;
       const payload = {
@@ -106,6 +123,7 @@ export function createFirebaseLuarKotaDataSource({ getContext } = {}) {
         petugas: String(petugas || "").trim(),
         koordinat: (koordinat || []).map((p) => [Number(p[0]), Number(p[1])]),
         warna: warna || pickNextBagianColor(Array.from({ length: existingCount })),
+        mymaps_url: normalizeMymapsUrl(mymaps_url) || "",
         dibuat_oleh: emailOf(),
         dibuat_pada: nowIso,
         diperbarui_oleh: emailOf(),
@@ -133,6 +151,7 @@ export function createFirebaseLuarKotaDataSource({ getContext } = {}) {
           petugas: String(item.petugas || "").trim(),
           koordinat: (item.koordinat || []).map((p) => [Number(p[0]), Number(p[1])]),
           warna: item.warna || pickNextBagianColor(new Array(existingCount + i)),
+          mymaps_url: normalizeMymapsUrl(item.mymaps_url) || "",
           dibuat_oleh: emailOf(),
           dibuat_pada: nowIso,
           diperbarui_oleh: emailOf(),

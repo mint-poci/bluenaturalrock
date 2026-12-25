@@ -5,7 +5,7 @@
 // Path penyimpanan: luar_kota_events/{tanggal}/bagian/{idBagian}
 // ============================================================
 
-import { EVENTS_PATH } from "./luar-kota-core.js";
+import { EVENTS_PATH, normalizeMymapsUrl, googleMapsPointUrl } from "./luar-kota-core.js";
 
 export const BAGIAN_PALETTE = [
   "#2563eb", // biru Terita
@@ -147,6 +147,7 @@ export function normalizeBagianRecord(key, raw) {
     petugas,
     koordinat,
     warna: /^#[0-9a-fA-F]{6}$/.test(r.warna || "") ? r.warna : "",
+    mymaps_url: normalizeMymapsUrl(r.mymaps_url) || String(r.mymaps_url || "").trim().slice(0, 500),
     dibuat_oleh: String(r.dibuat_oleh || ""),
     dibuat_pada: String(r.dibuat_pada || ""),
     diperbarui_oleh: String(r.diperbarui_oleh || ""),
@@ -383,10 +384,108 @@ export function planCopyBagian(sourceBagian = [], sourceDaerah = [], targetDaera
       daerah_id: targetParentId,
       petugas: includePetugas ? (src.petugas || "") : "",
       koordinat: src.koordinat.map((p) => [p[0], p[1]]),
-      warna: src.warna || ""
+      warna: src.warna || "",
+      mymaps_url: normalizeMymapsUrl(src.mymaps_url) || ""
     });
   }
   return out;
+}
+
+// ---------- My Maps per bagian & Ekspor KML ----------
+
+/**
+ * Menambahkan parameter ll (tengah peta) & z (zoom) ke URL My Maps viewer
+ * supaya ketika dibuka posisinya langsung mengarah ke area bagian.
+ */
+export function mymapsUrlWithCenter(url, lat, lng, zoom = 16) {
+  const norm = normalizeMymapsUrl(url);
+  if (!norm || !Number.isFinite(Number(lat)) || !Number.isFinite(Number(lng))) return norm;
+  try {
+    const u = new URL(norm);
+    if (!u.searchParams.get("mid")) return norm;
+    u.searchParams.set("ll", `${Number(lat).toFixed(6)},${Number(lng).toFixed(6)}`);
+    u.searchParams.set("z", String(zoom));
+    return u.toString();
+  } catch (_) {
+    return norm;
+  }
+}
+
+/**
+ * Isi pesan WhatsApp saat tombol paperplane bagian ditekan:
+ * - Jika mymaps_url bagian sudah diisi: MURNI link My Maps bagian itu saja.
+ * - Jika belum diisi: fallback ke link My Maps daerah induk yang diarahkan ke area bagian
+ *   (dengan catatan kecil bahwa link khusus bagian belum diatur), atau link titik Google Maps
+ *   bila daerah induk juga belum punya My Maps.
+ */
+export function buildBagianMymapsWaText(bagian, parentDaerah = null) {
+  const ownUrl = normalizeMymapsUrl(bagian?.mymaps_url);
+  if (ownUrl) return ownUrl;
+  const c = polygonCentroid(bagian?.koordinat || []);
+  if (!c) return normalizeMymapsUrl(parentDaerah?.mymaps_url) || "";
+  const parentUrl = normalizeMymapsUrl(parentDaerah?.mymaps_url);
+  const note = "Link khusus bagian belum diatur. Sementara ini link daerah induk di area bagian:";
+  if (parentUrl) {
+    const centered = mymapsUrlWithCenter(parentUrl, c.lat, c.lng, 16);
+    return `${note}\n${centered}`;
+  }
+  return `${note}\n${googleMapsPointUrl(c.lat, c.lng)}`;
+}
+
+function xmlEscape(value) {
+  return String(value || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function kmlColorAabbggrr(hex, alphaHex = "66") {
+  const m = String(hex || "").replace("#", "");
+  if (!/^[0-9a-fA-F]{6}$/.test(m)) return `${alphaHex}ff0000`;
+  const rr = m.slice(0, 2);
+  const gg = m.slice(2, 4);
+  const bb = m.slice(4, 6);
+  return `${alphaHex}${bb}${gg}${rr}`.toLowerCase();
+}
+
+/**
+ * Menghasilkan berkas .kml berisi SATU poligon bagian (warna sesuai bagian)
+ * agar bisa langsung di-import manual ke file Google My Maps baru oleh pengguna.
+ */
+export function buildBagianSingleKml({ petugas = "", daerahNama = "", koordinat = [], colorHex = "#2563eb" } = {}) {
+  const ring = cleanRing(koordinat);
+  if (ring.length < MIN_POLYGON_POINTS) return "";
+  const closed = ring.slice();
+  const first = closed[0];
+  const last = closed[closed.length - 1];
+  if (first[0] !== last[0] || first[1] !== last[1]) closed.push([first[0], first[1]]);
+  const coordsText = closed.map((p) => `${p[1]},${p[0]},0`).join(" ");
+  const label = String(petugas || "").trim() || "Bagian (belum ditugaskan)";
+  const desc = daerahNama ? `Daerah induk: ${daerahNama}` : "Bagian Luar Kota Terita";
+  const styleId = "styleBagian";
+  return [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<kml xmlns="http://www.opengis.net/kml/2.2">',
+    "<Document>",
+    `<name>${xmlEscape(label)}</name>`,
+    "<Style id=\"" + styleId + "\">",
+    `<LineStyle><color>${kmlColorAabbggrr(colorHex, "ff")}</color><width>3</width></LineStyle>`,
+    `<PolyStyle><color>${kmlColorAabbggrr(colorHex, "66")}</color></PolyStyle>`,
+    "</Style>",
+    "<Placemark>",
+    `<name>${xmlEscape(label)}</name>`,
+    `<description>${xmlEscape(desc)}</description>`,
+    `<styleUrl>#${styleId}</styleUrl>`,
+    "<Polygon>",
+    "<outerBoundaryIs><LinearRing>",
+    `<coordinates>${coordsText}</coordinates>`,
+    "</LinearRing></outerBoundaryIs>",
+    "</Polygon>",
+    "</Placemark>",
+    "</Document>",
+    "</kml>"
+  ].join("\n");
 }
 
 // === SAKLAR REVERT TAMPILAN LAMA ===

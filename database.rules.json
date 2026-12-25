@@ -186,6 +186,10 @@
             "warna": {
               ".validate": "!newData.exists() || (newData.isString() && newData.val().matches(/^#[0-9a-fA-F]{6}$/))"
             },
+            "mymaps_url": {
+              ".write": "auth != null && (auth.token.email === 'edenpemalang@gmail.com' || root.child('users').child(auth.token.email.replace('.', ',')).child('role_daerah').val().matches(/^(hamba_daerah|asisten_hamba_daerah)$/))",
+              ".validate": "!newData.exists() || (newData.isString() && newData.val().length <= 500)"
+            },
             "dibuat_oleh": {
               ".validate": "newData.isString() && newData.val().length <= 200"
             },

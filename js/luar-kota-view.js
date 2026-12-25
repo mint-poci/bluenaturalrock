@@ -19,8 +19,6 @@ import {
   isPastDateKey,
   formatEventDate,
   normalizeMymapsUrl,
-  extractMymapsMid,
-  buildKmlFetchUrl,
   googleMapsPointUrl,
   googleMapsDirectionsUrl,
   centroidOfPolygon,
@@ -29,7 +27,6 @@ import {
   buildPointWhatsAppMessage,
   buildWhatsAppUrl
 } from "./luar-kota-core.js";
-import { createFirebaseLuarKotaDataSource } from "./luar-kota-data.js";
 import {
   BAGIAN_UNASSIGNED_COLOR,
   MAX_PETUGAS_LENGTH,
@@ -41,15 +38,13 @@ import {
   sortedEventBagian,
   inferDaerahIdForPolygon,
   polygonCentroid,
-  parseBagianKml,
   buildBagianWaMessage,
   buildBagianWaUrl,
-  planCopyBagian,
+  buildBagianMymapsWaText,
   isBagianFeatureEnabled
 } from "./luar-kota-bagian-core.js";
 
 const SEND_ICON_SVG = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="22 2 15 22 11 13 2 9 22 2" fill="none"/><line x1="22" y1="2" x2="11" y2="13"/></svg>`;
-const PENCIL_ICON_SVG = `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>`;
 const DEFAULT_CENTER = [-6.9, 109.2];
 const DEFAULT_ZOOM = 10;
 const LABEL_STORAGE_KEY = "terita_lk_bagian_labels";
@@ -64,9 +59,18 @@ export function createLuarKotaPage({ profile = null, user = null, dataSource = n
   };
   const bagianEnabled = isBagianFeatureEnabled();
 
-  const store = dataSource || createFirebaseLuarKotaDataSource({
-    getContext: () => ({ email: session.email, name: session.name })
-  });
+  let store = dataSource || null;
+  let storeLoadingPromise = null;
+  async function ensureStore() {
+    if (store) return store;
+    if (!storeLoadingPromise) {
+      storeLoadingPromise = import("./luar-kota-data.js").then((mod) => {
+        if (!store) store = mod.createFirebaseLuarKotaDataSource({ getContext: () => ({ email: session.email, name: session.name }) });
+        return store;
+      }).catch((err) => { storeLoadingPromise = null; throw err; });
+    }
+    return storeLoadingPromise;
+  }
 
   // === ELEMEN ===
   const lkSection = document.getElementById("pageLuarKota");
@@ -144,19 +148,16 @@ export function createLuarKotaPage({ profile = null, user = null, dataSource = n
   const draw = { active: false, daerahId: "", points: [] };
   let draftLayer = null;
 
-  // State import & salin bagian
-  let impBag = { items: [], docName: "", url: "" };
-  let impModalOpen = false;
-  let copyModalOpen = false;
+  // State accordion khusus tampilan HP
+  let openAccSection = null; // "titik" | "parkir" | "penugasan" | null (default semua tertutup)
+  let inlineBagianId = null; // baris bagian yang sedang dibuka untuk isi petugas
+  let lastIsMobileView = isMobileViewport();
 
   // Referensi DOM tambahan (dibuat sekali lewat ensureBagianDom)
   let lkMapCol = null;
   let lkListCol = null;
-  let lkBagianBar = null;
   let lkDrawBar = null;
   let labelToggleBtn = null;
-  let impModal = null;
-  let copyModal = null;
   let bagianDomReady = false;
   let bagianDomBound = false;
   let immersiveObserver = null;
@@ -288,14 +289,6 @@ export function createLuarKotaPage({ profile = null, user = null, dataSource = n
     lkMapCol = lkSection.querySelector(".lk-map-col");
     lkListCol = lkSection.querySelector(".lk-list-col");
 
-    // Bar kecil berisi ringkasan bagian + tombol pengelola bentuk (khusus editor)
-    lkBagianBar = document.createElement("div");
-    lkBagianBar.className = "lk-bagian-bar hidden";
-    lkBagianBar.id = "lkBagianBar";
-    if (mapNav && mapNav.parentElement) {
-      mapNav.insertAdjacentElement("afterend", lkBagianBar);
-    }
-
     // Toolbar mode menggambar poligon
     lkDrawBar = document.createElement("div");
     lkDrawBar.className = "pl-toolbar lk-draw-bar";
@@ -316,8 +309,6 @@ export function createLuarKotaPage({ profile = null, user = null, dataSource = n
     const mapStage = lkSection.querySelector(".lk-map-stage");
     if (mapStage && mapStage.parentElement === lkMapCol) {
       mapStage.insertAdjacentElement("beforebegin", lkDrawBar);
-    } else if (lkBagianBar) {
-      lkBagianBar.insertAdjacentElement("afterend", lkDrawBar);
     }
 
     // Tombol toggle label petugas di sudut peta
@@ -336,88 +327,6 @@ export function createLuarKotaPage({ profile = null, user = null, dataSource = n
     mapStage?.appendChild(labelToggleBtn);
     syncLabelToggleBtn();
 
-    // Modal Import Bagian
-    impModal = document.createElement("div");
-    impModal.className = "modal-backdrop hidden";
-    impModal.id = "lkImportBagianModal";
-    impModal.setAttribute("role", "dialog");
-    impModal.setAttribute("aria-modal", "true");
-    impModal.innerHTML = `
-      <div class="modal modal-bagian">
-        <div class="modal-head">
-          <h2>Import Bagian dari My Maps / KML</h2>
-          <button type="button" class="modal-close" id="lkImpBagClose" aria-label="Tutup">&times;</button>
-        </div>
-        <div class="modal-body">
-          <section class="wa-section">
-            <h3>Sumber poligon bagian</h3>
-            <p class="lk-modal-hint">Masukkan <strong>satu</strong> link My Maps yang berisi banyak poligon bagian sekaligus (nama tiap poligon di My Maps akan dijadikan tebakan nama petugas), atau pilih file <strong>.kml</strong>.</p>
-            <label for="lkImpBagUrl">Link My Maps</label>
-            <div class="lk-imp-fetch-row">
-              <input type="url" id="lkImpBagUrl" placeholder="https://www.google.com/maps/d/viewer?mid=..." autocomplete="off" />
-              <button type="button" class="btn btn-outline" id="lkImpBagFetchBtn">Ambil</button>
-            </div>
-            <label for="lkImpBagFile" style="margin-top:10px;">Atau file .kml</label>
-            <input type="file" id="lkImpBagFile" accept=".kml" style="padding:8px;" />
-            <div id="lkImpBagStatus" class="lk-modal-status" aria-live="polite"></div>
-            <div id="lkImpBagWarn" class="lk-modal-warn hidden"></div>
-          </section>
-          <section class="wa-section hidden" id="lkImpBagPreviewWrap">
-            <h3>Pratinjau bagian (<span id="lkImpBagCount">0</span> poligon)</h3>
-            <p class="lk-modal-hint">Event tujuan: <strong id="lkImpBagTargetDate">—</strong>. Ubah nama petugas atau daerah induknya kalau perlu — perubahan di sini belum disimpan sampai kamu klik tombol Simpan.</p>
-            <div class="lk-imp-table-wrap">
-              <table class="lk-imp-table">
-                <thead>
-                  <tr><th style="width:18px;"></th><th>Nama petugas (label)</th><th>Daerah induk</th><th>Titik</th><th></th></tr>
-                </thead>
-                <tbody id="lkImpBagBody"></tbody>
-              </table>
-            </div>
-            <label class="lk-switch" style="margin-top:8px;">
-              <input type="checkbox" id="lkImpBagSkipEmpty" />
-              <span class="lk-switch-track" aria-hidden="true"></span>
-              <span>Lewati baris yang nama petugasnya kosong</span>
-            </label>
-          </section>
-        </div>
-        <div class="modal-actions">
-          <button type="button" class="btn btn-outline" id="lkImpBagCancel">Batal</button>
-          <button type="button" class="btn btn-primary" id="lkImpBagSaveBtn" disabled>Simpan ke Peta</button>
-        </div>
-      </div>
-    `;
-    lkSection.appendChild(impModal);
-
-    // Modal Salin Bagian
-    copyModal = document.createElement("div");
-    copyModal.className = "modal-backdrop hidden";
-    copyModal.id = "lkCopyBagianModal";
-    copyModal.setAttribute("role", "dialog");
-    copyModal.setAttribute("aria-modal", "true");
-    copyModal.innerHTML = `
-      <div class="modal modal-sm">
-        <div class="modal-head">
-          <h2>Salin Bagian dari Event Lain</h2>
-          <button type="button" class="modal-close" id="lkCopyClose" aria-label="Tutup">&times;</button>
-        </div>
-        <div class="modal-body">
-          <label for="lkCopySourceSelect">Ambil dari event tanggal</label>
-          <select id="lkCopySourceSelect"></select>
-          <label class="lk-switch" style="margin-top:4px;">
-            <input type="checkbox" id="lkCopyIncludePetugas" checked />
-            <span class="lk-switch-track" aria-hidden="true"></span>
-            <span>Sertakan nama petugas (label bagian)</span>
-          </label>
-          <p class="lk-modal-hint" id="lkCopySummary" style="margin:0;"></p>
-        </div>
-        <div class="modal-actions">
-          <button type="button" class="btn btn-outline" id="lkCopyCancel">Batal</button>
-          <button type="button" class="btn btn-primary" id="lkCopySaveBtn">Salin Sekarang</button>
-        </div>
-      </div>
-    `;
-    lkSection.appendChild(copyModal);
-
     // Pengamat status halaman agar body berubah ke layout peta-tetap hanya saat Luar Kota tampil
     const syncImmersive = () => {
       const visible = Boolean(lkSection && lkSection.style.display !== "none" && !lkContent.classList.contains("hidden"));
@@ -434,8 +343,16 @@ export function createLuarKotaPage({ profile = null, user = null, dataSource = n
       immersiveObserver.observe(lkSection, { attributes: true, attributeFilter: ["style", "class"] });
       immersiveObserver.observe(lkContent, { attributes: true, attributeFilter: ["class"] });
     }
+    const legendPdl = lkSection.querySelector(".lk-map-legend i.lk-lg-pdl")?.parentElement;
+    if (legendPdl) legendPdl.innerHTML = '<i class="lk-lg-pdl"></i>Titik Kumpul';
+
     window.addEventListener("resize", onWindowResize);
     syncImmersive();
+  }
+
+  function isMobileViewport() {
+    try { return window.matchMedia("(max-width: 1023px)").matches; }
+    catch (_) { return (window.innerWidth || 1024) < 1024; }
   }
 
   function measureLayoutVars() {
@@ -445,7 +362,7 @@ export function createLuarKotaPage({ profile = null, user = null, dataSource = n
     const bottomNav = document.getElementById("appBottomNav") || document.querySelector(".bottom-nav");
     let bottomReserve = 14;
     if (isRendered(bottomNav)) {
-      bottomReserve = bottomNav.getBoundingClientRect().height + 26;
+      bottomReserve = Math.max(24, window.innerHeight - bottomNav.getBoundingClientRect().top + 14);
     }
     const rootStyle = document.documentElement.style;
     rootStyle.setProperty("--lk-top-h", `${Math.round(topH)}px`);
@@ -455,6 +372,11 @@ export function createLuarKotaPage({ profile = null, user = null, dataSource = n
   function onWindowResize() {
     if (!document.body.classList.contains("lk-bagian-screen")) return;
     measureLayoutVars();
+    const nowMobile = isMobileViewport();
+    if (nowMobile !== lastIsMobileView) {
+      lastIsMobileView = nowMobile;
+      renderDetail();
+    }
     if (map) map.invalidateSize();
   }
 
@@ -466,21 +388,6 @@ export function createLuarKotaPage({ profile = null, user = null, dataSource = n
 
   function bagianCountOfDaerah(daerahId) {
     return bagianList.filter((b) => parentDaerahOf(b)?.id === daerahId).length;
-  }
-
-  function renderBagianBar() {
-    if (!lkBagianBar) return;
-    const total = bagianList.length;
-    const assigned = bagianList.filter((b) => b.petugas).length;
-    lkBagianBar.classList.toggle("hidden", !lkContent || lkContent.classList.contains("hidden"));
-    const actionHtml = session.isEditor
-      ? `<div class="lk-bagian-tools">
-          <button type="button" class="pl-btn is-soft-primary" id="lkDrawStartBtn" title="Gambar poligon bagian baru">+ Gambar</button>
-          <button type="button" class="pl-btn" id="lkImportBagOpenBtn" title="Import poligon bagian dari My Maps atau file KML">Import</button>
-          <button type="button" class="pl-btn" id="lkCopyBagOpenBtn" title="Salin bagian dari event tanggal lain">Salin</button>
-        </div>`
-      : `<span class="lk-bagian-hint">Klik poligon bagian di peta untuk menugaskan</span>`;
-    lkBagianBar.innerHTML = `<span class="lk-bagian-summary"><strong>${total}</strong> bagian <span>·</span> <strong>${assigned}</strong> ditugaskan</span>${actionHtml}`;
   }
 
   // === DATA ===
@@ -505,8 +412,6 @@ export function createLuarKotaPage({ profile = null, user = null, dataSource = n
     pdlMarker = null;
     activePointKey = "";
     closeWaModal();
-    closeImpBagModal();
-    closeCopyBagModal();
     recordLayers.clear();
     bagianLayers.clear();
     if (layerGroup) layerGroup.clearLayers();
@@ -561,7 +466,6 @@ export function createLuarKotaPage({ profile = null, user = null, dataSource = n
     lkError.classList.toggle("hidden", name !== "error");
     lkOff.classList.toggle("hidden", name !== "off");
     lkContent.classList.toggle("hidden", name !== "content");
-    renderBagianBar();
   }
 
   function onDataChanged() {
@@ -572,8 +476,6 @@ export function createLuarKotaPage({ profile = null, user = null, dataSource = n
 
     if (!featureActive) {
       closeWaModal();
-      closeImpBagModal();
-      closeCopyBagModal();
       if (draw.active) cancelDraw(false);
       const editor = Boolean(session.isEditor);
       lkOffTitle.textContent = flagReadError
@@ -591,8 +493,6 @@ export function createLuarKotaPage({ profile = null, user = null, dataSource = n
 
     if (eventsError) {
       closeWaModal();
-      closeImpBagModal();
-      closeCopyBagModal();
       lkErrorText.textContent = `Data ${LUAR_KOTA_LABEL} tidak bisa dibaca (${eventsError}). Periksa koneksi internet lalu coba lagi.`;
       showPanel("error");
       return;
@@ -609,9 +509,9 @@ export function createLuarKotaPage({ profile = null, user = null, dataSource = n
 
     if (selectedId && !eventRecords().some((r) => r.id === selectedId)) selectedId = null;
     if (selectedBagianId && !bagianList.some((b) => b.id === selectedBagianId)) selectedBagianId = null;
+    if (inlineBagianId && !bagianList.some((b) => b.id === inlineBagianId)) inlineBagianId = null;
 
     renderEventBar();
-    renderBagianBar();
     renderList();
     renderMap();
     renderNav();
@@ -621,8 +521,6 @@ export function createLuarKotaPage({ profile = null, user = null, dataSource = n
       if (map && !lkContent.classList.contains("hidden")) map.invalidateSize();
     });
     if (waOpen) refreshWaModal();
-    if (impModalOpen) refreshImpBagTargetLabel();
-    if (copyModalOpen) renderCopySourceOptions();
   }
 
   function renderEventBar() {
@@ -1082,10 +980,7 @@ export function createLuarKotaPage({ profile = null, user = null, dataSource = n
         ${pointUrl ? `<a class="btn btn-outline btn-sm" href="${escapeHtml(pointUrl)}" target="_blank" rel="noopener">Titik Area</a>` : ""}
         ${waUrl ? `<a class="btn btn-outline btn-sm lk-btn-wa" href="${escapeHtml(waUrl)}" target="_blank" rel="noopener">${SEND_ICON_SVG}<span>Kirim WA</span></a>` : ""}
       </div>
-      ${session.isEditor ? `<div class="lk-bagian-admin-row">
-        <button type="button" class="lk-link-danger" data-lk-delete-bagian="${escapeHtml(b.id)}">Hapus bagian ini</button>
-        <span class="lk-bagian-pts">${b.koordinat.length} titik poligon</span>
-      </div>` : `<div class="lk-bagian-pts" style="margin-top:4px;">${b.koordinat.length} titik poligon</div>`}
+      <div class="lk-bagian-pts" style="margin-top:4px;">${b.koordinat.length} titik poligon</div>
     </div>
     ${siblings.length ? `<div class="lk-bagian-siblings">
       <div class="lk-detail-subtitle">Bagian lain di ${escapeHtml(daerahNama)} (${siblings.length})</div>
@@ -1098,12 +993,7 @@ export function createLuarKotaPage({ profile = null, user = null, dataSource = n
     const ordered = sortedEventBagian(all, [rec]);
     const assigned = ordered.filter((b) => b.petugas).length;
     const pct = ordered.length ? Math.round((assigned / ordered.length) * 100) : 0;
-    const editorBtns = session.isEditor
-      ? `<div class="lk-daerah-btns">
-          <button type="button" class="pl-btn is-soft-primary" data-lk-draw-for="${escapeHtml(rec.id)}">${PENCIL_ICON_SVG}<span>Gambar Bagian</span></button>
-          <button type="button" class="pl-btn" data-lk-import-for="${escapeHtml(rec.id)}">Import</button>
-        </div>`
-      : "";
+    const editorBtns = "";
     return `<div class="lk-daerah-bagian-box">
       <div class="lk-daerah-bagian-head">
         <div style="min-width:0;flex:1;">
@@ -1114,12 +1004,131 @@ export function createLuarKotaPage({ profile = null, user = null, dataSource = n
       </div>
       ${ordered.length ? `<div class="progress-track" style="margin:6px 0 8px;"><div class="progress-fill" style="width:${pct}%;"></div></div>` : ""}
       ${editorBtns}
-      ${ordered.length ? `<div class="lk-bagian-row-list">${ordered.map((b) => bagianRowHtml(b)).join("")}</div>` : `<div class="lk-empty" style="margin-top:6px;">Belum ada bagian di daerah ini.${session.isEditor ? "<br>Klik <strong>Gambar Bagian</strong> untuk membuat pembagian." : ""}</div>`}
+      ${ordered.length ? `<div class="lk-bagian-row-list">${ordered.map((b) => bagianRowHtml(b)).join("")}</div>` : `<div class="lk-empty" style="margin-top:6px;">Belum ada bagian di daerah ini.</div>`}
     </div>`;
+  }
+
+  function renderMobileDetail() {
+    const pdl = eventPdl();
+    const allDaerah = eventRecords();
+    const parkirItems = [];
+    allDaerah.forEach((rec) => rec.parkir.forEach((p) => parkirItems.push({ rec, p })));
+    const orderedBagian = sortedEventBagian(bagianList, allDaerah);
+    const assignedCount = orderedBagian.filter((b) => b.petugas).length;
+    const chev = `<svg class="lk-acc-chev" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>`;
+    const waLink = (href, label) => href
+      ? `<a class="lk-bacc-wa" href="${escapeHtml(href)}" target="_blank" rel="noopener" aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}">${SEND_ICON_SVG}</a>`
+      : "";
+
+    const sections = [
+      {
+        key: "titik",
+        title: "Titik Kumpul",
+        meta: pdl ? "1 titik" : "Belum diatur",
+        body: pdl
+          ? `<div class="lk-bacc-line">
+              <button type="button" class="lk-bacc-main${activePointKey === "pdl" ? " is-active" : ""}" data-lk-place="pdl" data-lk-pdl="1">
+                <span class="lk-dot lk-dot-pdl"></span>
+                <span class="lk-bacc-text"><span class="lk-bacc-name">${escapeHtml(pdl.nama || "Titik Kumpul")}</span><span class="lk-bacc-sub">Ketuk untuk lihat di peta</span></span>
+              </button>
+              ${waLink(pointWaUrl("pdl", pdl.nama, pdl.lat, pdl.lng), "Kirim titik kumpul via WA")}
+            </div>`
+          : `<div class="lk-bacc-empty">Titik kumpul belum diatur untuk event ini.</div>`
+      },
+      {
+        key: "parkir",
+        title: "Parkir",
+        meta: `${parkirItems.length} titik`,
+        body: parkirItems.length
+          ? parkirItems.map(({ rec, p }) => {
+              const key = `${rec.id}:${p.id}`;
+              return `<div class="lk-bacc-line">
+                <button type="button" class="lk-bacc-main${activePointKey === key ? " is-active" : ""}" data-lk-place="${escapeHtml(key)}" data-lk-parkir="${escapeHtml(key)}">
+                  <span class="lk-dot lk-dot-parkir"></span>
+                  <span class="lk-bacc-text"><span class="lk-bacc-name">${escapeHtml(p.nama)}</span><span class="lk-bacc-sub">${escapeHtml(rec.nama)}</span></span>
+                </button>
+                ${waLink(pointWaUrl("parkir", p.nama, p.lat, p.lng, rec.nama), "Kirim titik parkir via WA")}
+              </div>`;
+            }).join("")
+          : `<div class="lk-bacc-empty">Belum ada titik parkir di event ini.</div>`
+      },
+      {
+        key: "penugasan",
+        title: "Penugasan Daerah",
+        meta: orderedBagian.length ? `${orderedBagian.length} bagian · ${assignedCount} ditugaskan` : "Belum ada bagian",
+        body: orderedBagian.length
+          ? orderedBagian.map((b) => {
+              const idx = bagianIndexInEvent(b.id);
+              const colorHex = bagianColorHex(b, idx < 0 ? 0 : idx);
+              const parent = parentDaerahOf(b);
+              const expanded = inlineBagianId === b.id;
+              const waText = buildBagianMymapsWaText(b, parent);
+              const hasOwnLink = Boolean(b.mymaps_url);
+              const editor = expanded
+                ? (session.canAssign
+                  ? `<div class="lk-bacc-edit">
+                      <input type="text" id="lkBagianPetugasInput" maxlength="${MAX_PETUGAS_LENGTH}" placeholder="Ketik atau pilih nama petugas…" value="${escapeHtml(b.petugas)}" autocomplete="off" />
+                      <div class="lk-bacc-edit-btns">
+                        <button type="button" class="btn btn-primary btn-sm" data-lk-save-petugas="${escapeHtml(b.id)}">Simpan</button>
+                        ${b.petugas ? `<button type="button" class="btn btn-outline btn-sm" data-lk-clear-petugas="${escapeHtml(b.id)}">Kosongkan</button>` : ""}
+                      </div>
+                    </div>`
+                  : `<div class="lk-bacc-note">Akun ini hanya dapat melihat penugasan bagian.</div>`)
+                : "";
+              return `<div class="lk-bacc-item${b.id === selectedBagianId ? " is-selected" : ""}${expanded ? " is-expanded" : ""}" data-bagian-card="${escapeHtml(b.id)}">
+                <div class="lk-bacc-line">
+                  <button type="button" class="lk-bacc-main" data-lk-row-bagian="${escapeHtml(b.id)}" aria-expanded="${expanded}">
+                    <span class="lk-bagian-dot" style="background:${b.petugas ? colorHex : "transparent"};border-color:${b.petugas ? colorHex : BAGIAN_UNASSIGNED_COLOR};${b.petugas ? "" : "border-style:dashed;"}"></span>
+                    <span class="lk-bacc-text">
+                      <span class="lk-bacc-name">${escapeHtml(b.petugas || "Belum ditugaskan")}</span>
+                      <span class="lk-bacc-sub">${escapeHtml(parent ? parent.nama : "Tanpa daerah induk")}${!hasOwnLink ? " · fallback My Maps induk" : ""}</span>
+                    </span>
+                  </button>
+                  ${waLink(buildBagianWaUrl(waText), hasOwnLink ? "Kirim link My Maps bagian ini" : "Kirim link My Maps daerah induk (link khusus bagian belum diisi)")}
+                </div>
+                ${editor}
+              </div>`;
+            }).join("")
+          : `<div class="lk-bacc-empty">Belum ada bagian di event ini.</div>`
+      }
+    ];
+
+    let html = `<div class="lk-acc-list">`;
+    for (const sec of sections) {
+      const open = openAccSection === sec.key;
+      html += `<div class="lk-acc${open ? " is-open" : ""}" data-acc="${sec.key}">
+        <button type="button" class="lk-acc-head" data-lk-acc="${sec.key}" aria-expanded="${open}">
+          <span class="lk-acc-title">${sec.title}</span>
+          <span class="lk-acc-meta">${sec.meta}</span>
+          ${chev}
+        </button>
+        ${open ? `<div class="lk-acc-body">${sec.body}</div>` : ""}
+      </div>`;
+    }
+    html += `</div>`;
+
+    const inputEl = document.getElementById("lkBagianPetugasInput");
+    const typedValue = (inputEl && document.activeElement === inputEl) ? inputEl.value : null;
+
+    lkDetail.innerHTML = html;
+    lkDetail.classList.remove("is-empty");
+    lkDetail.classList.add("is-mobile-acc");
+    lastDetailKey = `acc:${openAccSection}:${inlineBagianId || ""}`;
+
+    const newInput = document.getElementById("lkBagianPetugasInput");
+    if (newInput) {
+      if (typedValue !== null) newInput.value = typedValue;
+      attachHolderAutocomplete(newInput, () => getPetugasSuggestions());
+    }
   }
 
   function renderDetail() {
     if (!lkDetail) return;
+    if (bagianEnabled && isMobileViewport()) {
+      renderMobileDetail();
+      return;
+    }
+    lkDetail.classList.remove("is-mobile-acc");
     const list = eventRecords();
     const pdl = eventPdl();
     const selected = list.find((r) => r.id === selectedId) || null;
@@ -1237,9 +1246,21 @@ export function createLuarKotaPage({ profile = null, user = null, dataSource = n
     map?.closePopup();
     renderList();
     updateSelectionStyles();
+    if (bagianEnabled && isMobileViewport()) {
+      openAccSection = "penugasan";
+      inlineBagianId = id;
+    }
     renderNav();
     renderDetail();
-    lkListCol?.scrollTo({ top: 0, behavior: "smooth" });
+    if (bagianEnabled && isMobileViewport()) {
+      const rowEl = lkDetail.querySelector(`[data-bagian-card="${CSS.escape(id)}"]`);
+      if (rowEl) {
+        const top = rowEl.offsetTop - 6;
+        lkListCol?.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
+      }
+    } else {
+      lkListCol?.scrollTo({ top: 0, behavior: "smooth" });
+    }
     if (focus) focusBagian(id);
   }
 
@@ -1284,25 +1305,6 @@ export function createLuarKotaPage({ profile = null, user = null, dataSource = n
     else await run();
   }
 
-  async function handleDeleteBagian(bagianId) {
-    if (!session.isEditor) return;
-    const b = findBagian(bagianId);
-    if (!b) return;
-    const ok = await showConfirm(
-      `Hapus bagian${b.petugas ? ` milik ${b.petugas}` : ""} dari event ini? Tindakan ini menghapus bentuk poligon bagiannya.`,
-      { title: "Hapus Bagian", confirmText: "Hapus Bagian" }
-    );
-    if (!ok) return;
-    try {
-      await store.deleteBagian(selectedDate, bagianId, b);
-      if (selectedBagianId === bagianId) selectedBagianId = null;
-      toast("Bagian dihapus.", "info");
-      onDataChanged();
-    } catch (err) {
-      friendlyWriteError(err, "penghapusan bagian");
-    }
-  }
-
   // === GAMBAR POLIGON BAGIAN ===
   function startDraw(preferredDaerahId = "") {
     if (!session.isEditor) return;
@@ -1312,8 +1314,6 @@ export function createLuarKotaPage({ profile = null, user = null, dataSource = n
     }
     initMap();
     closeWaModal();
-    closeImpBagModal();
-    closeCopyBagModal();
     draw.active = true;
     draw.daerahId = preferredDaerahId || (selectedId || "");
     draw.points = [];
@@ -1389,8 +1389,6 @@ export function createLuarKotaPage({ profile = null, user = null, dataSource = n
     if (countEl) countEl.textContent = `${count} titik`;
     if (undoBtn) undoBtn.disabled = count === 0;
     if (finishBtn) finishBtn.disabled = count < 3;
-    const barBtn = document.getElementById("lkDrawStartBtn");
-    if (barBtn) barBtn.textContent = draw.active ? "Batal Gambar" : "+ Gambar";
   }
 
   async function finishDraw() {
@@ -1421,6 +1419,7 @@ export function createLuarKotaPage({ profile = null, user = null, dataSource = n
         // Sengaja tidak auto-focus input: dropdown saran & keyboard HP menutupi tombol Simpan.
         selectedBagianId = newId;
         if (daerahId) selectedId = daerahId;
+        if (isMobileViewport()) { openAccSection = "penugasan"; inlineBagianId = newId; }
         onDataChanged();
         focusBagian(newId);
       }
@@ -1430,258 +1429,6 @@ export function createLuarKotaPage({ profile = null, user = null, dataSource = n
       cancelDraw(false);
       onDataChanged();
     }
-  }
-
-  // === IMPORT BAGIAN (MY MAPS / KML) ===
-  async function fetchKmlTextForUrl(rawUrl) {
-    const clean = String(rawUrl || "").trim();
-    if (!clean) throw new Error("Isi link My Maps terlebih dahulu.");
-    const mid = extractMymapsMid(clean);
-    let directUrl = "";
-    if (mid) directUrl = buildKmlFetchUrl(mid);
-    else if (/\.kml(\?|$)/i.test(clean)) directUrl = clean;
-    else directUrl = normalizeMymapsUrl(clean) || clean;
-
-    const candidates = mid
-      ? [directUrl, `https://api.allorigins.win/raw?url=${encodeURIComponent(directUrl)}`]
-      : [directUrl];
-    let lastErr = null;
-    for (const url of candidates) {
-      try {
-        const res = await fetch(url);
-        if (!res.ok) {
-          lastErr = new Error(`HTTP ${res.status}`);
-          continue;
-        }
-        const text = await res.text();
-        if (/<kml\b/i.test(text)) return text;
-        lastErr = new Error("Isi yang diambil bukan KML (pastikan link My Maps bisa diakses publik).");
-      } catch (err) {
-        lastErr = new Error("Tidak bisa terhubung ke My Maps (periksa koneksi atau akses link).");
-      }
-    }
-    throw lastErr || new Error("Gagal mengambil KML.");
-  }
-
-  function openImpBagModal(preferredDaerahId = "") {
-    if (!session.isEditor) return;
-    if (!selectedDate) {
-      toast("Pilih event terlebih dahulu.", "warning");
-      return;
-    }
-    if (draw.active) cancelDraw();
-    impBag = { items: [], docName: "", url: "", preferredDaerahId };
-    impModalOpen = true;
-    impModal.classList.remove("hidden");
-    document.getElementById("lkImpBagStatus").textContent = "";
-    document.getElementById("lkImpBagStatus").className = "lk-modal-status";
-    document.getElementById("lkImpBagWarn").classList.add("hidden");
-    document.getElementById("lkImpBagPreviewWrap").classList.add("hidden");
-    document.getElementById("lkImpBagSaveBtn").disabled = true;
-    document.getElementById("lkImpBagSaveBtn").textContent = "Simpan ke Peta";
-    const fileInput = document.getElementById("lkImpBagFile");
-    if (fileInput) fileInput.value = "";
-    const urlInput = document.getElementById("lkImpBagUrl");
-    if (urlInput) urlInput.value = "";
-    refreshImpBagTargetLabel();
-  }
-
-  function closeImpBagModal() {
-    if (!impModalOpen) return;
-    impModalOpen = false;
-    impModal?.classList.add("hidden");
-  }
-
-  function refreshImpBagTargetLabel() {
-    const el = document.getElementById("lkImpBagTargetDate");
-    if (el) el.textContent = selectedDate ? `${formatEventDate(selectedDate)} (${selectedDate})` : "—";
-  }
-
-  function setImpStatus(text, type = "") {
-    const el = document.getElementById("lkImpBagStatus");
-    if (!el) return;
-    el.textContent = text || "";
-    el.className = `lk-modal-status${type === "error" ? " is-error" : type === "ok" ? " is-ok" : ""}`;
-  }
-
-  function applyParsedBagianKml(text, sourceLabel) {
-    const res = parseBagianKml(text);
-    const daerahOpts = eventRecords();
-    const warnEl = document.getElementById("lkImpBagWarn");
-    if (!res.ok) {
-      setImpStatus(res.errors.join(" "), "error");
-      warnEl.classList.add("hidden");
-      return false;
-    }
-    impBag.docName = res.docName || sourceLabel || "";
-    impBag.items = res.items.map((it, i) => ({
-      ...it,
-      warna: pickNextBagianColor(new Array(i)),
-      daerah_id: inferDaerahIdForPolygon(it.koordinat, daerahOpts, impBag.preferredDaerahId || selectedId || "")
-    }));
-    setImpStatus(`${res.items.length} poligon siap ditinjau${res.docName ? ` dari "${res.docName}"` : ""}.`, "ok");
-    if (res.warnings.length) {
-      warnEl.innerHTML = res.warnings.map((w) => `<div>${escapeHtml(w)}</div>`).join("");
-      warnEl.classList.remove("hidden");
-    } else {
-      warnEl.classList.add("hidden");
-    }
-    renderImpPreviewRows();
-    return true;
-  }
-
-  function renderImpPreviewRows() {
-    const body = document.getElementById("lkImpBagBody");
-    const wrap = document.getElementById("lkImpBagPreviewWrap");
-    const countEl = document.getElementById("lkImpBagCount");
-    const saveBtn = document.getElementById("lkImpBagSaveBtn");
-    if (!body || !wrap || !saveBtn) return;
-    const daerahOpts = eventRecords();
-    wrap.classList.toggle("hidden", impBag.items.length === 0);
-    if (countEl) countEl.textContent = String(impBag.items.length);
-    saveBtn.disabled = impBag.items.length === 0;
-    body.innerHTML = impBag.items.map((it, idx) => {
-      const daerahSelect = daerahOpts.length
-        ? `<select data-imp-daerah="${escapeHtml(it.tempId)}">${daerahOpts.map((d) => `<option value="${escapeHtml(d.id)}"${d.id === it.daerah_id ? " selected" : ""}>${escapeHtml(d.nama)}</option>`).join("")}</select>`
-        : `<span class="lk-modal-hint">Tanpa daerah</span>`;
-      return `<tr data-imp-row="${escapeHtml(it.tempId)}">
-        <td><span class="lk-bagian-dot" style="display:inline-block;background:${escapeHtml(it.warna)};"></span></td>
-        <td><input type="text" maxlength="${MAX_PETUGAS_LENGTH}" data-imp-petugas="${escapeHtml(it.tempId)}" value="${escapeHtml(it.petugas)}" placeholder="Kosongkan = belum ditugaskan" /></td>
-        <td>${daerahSelect}</td>
-        <td style="text-align:center;">${it.koordinat.length}</td>
-        <td><button type="button" class="lk-link-danger" data-imp-remove="${escapeHtml(it.tempId)}" title="Hapus baris ini">&times;</button></td>
-      </tr>`;
-    }).join("");
-  }
-
-  async function handleFetchImpBag() {
-    const url = document.getElementById("lkImpBagUrl")?.value || "";
-    const btn = document.getElementById("lkImpBagFetchBtn");
-    setImpStatus("Mengambil data dari My Maps…");
-    await withButtonLock(btn, async () => {
-      try {
-        const text = await fetchKmlTextForUrl(url);
-        impBag.url = normalizeMymapsUrl(url) || url;
-        applyParsedBagianKml(text, "My Maps");
-      } catch (err) {
-        setImpStatus(err?.message || "Gagal mengambil dari My Maps.", "error");
-      }
-    }, "Mengambil…");
-  }
-
-  async function handleImportBagFile(file) {
-    if (!file) return;
-    setImpStatus(`Membaca file ${file.name}…`);
-    try {
-      const text = await file.text();
-      impBag.url = "";
-      applyParsedBagianKml(text, file.name.replace(/\.kml$/i, ""));
-    } catch (err) {
-      setImpStatus(err?.message || "Gagal membaca file .kml.", "error");
-    }
-  }
-
-  async function handleSaveImportBag(btnEl) {
-    if (!session.isEditor || !impBag.items.length) return;
-    const skipEmpty = Boolean(document.getElementById("lkImpBagSkipEmpty")?.checked);
-    const toSave = impBag.items
-      .map((it) => ({ ...it, petugas: String(it.petugas || "").trim().slice(0, MAX_PETUGAS_LENGTH) }))
-      .filter((it) => !(skipEmpty && !it.petugas));
-    if (!toSave.length) {
-      setImpStatus("Semua baris terlewati karena nama petugasnya kosong.", "error");
-      return;
-    }
-    const date = selectedDate;
-    await withButtonLock(btnEl, async () => {
-      try {
-        const n = await store.importBagianBatch(date, toSave, { existingCount: bagianList.length });
-        closeImpBagModal();
-        toast(`${n} bagian berhasil diimport ke peta.`, "success");
-        onDataChanged();
-        setTimeout(() => {
-          const layers = impBag.items.length ? layerGroup?.getLayers() : [];
-          if (map && layers?.length) fitAllBounds(true);
-        }, 120);
-      } catch (err) {
-        friendlyWriteError(err, "import bagian");
-        setImpStatus("Gagal menyimpan ke database: " + (err?.message || "periksa izin akses."), "error");
-      }
-    }, "Menyimpan…");
-  }
-
-  // === SALIN BAGIAN DARI EVENT LAIN ===
-  function openCopyBagModal() {
-    if (!session.isEditor) return;
-    if (!selectedDate) {
-      toast("Pilih event tujuan terlebih dahulu.", "warning");
-      return;
-    }
-    const sources = events.filter((ev) => ev.date !== selectedDate && bagianCountForDate(ev.date) > 0);
-    if (!sources.length) {
-      toast("Belum ada event lain yang punya bagian untuk disalin.", "warning", 4200);
-      return;
-    }
-    copyModalOpen = true;
-    renderCopySourceOptions();
-    copyModal.classList.remove("hidden");
-  }
-
-  function renderCopySourceOptions() {
-    const sel = document.getElementById("lkCopySourceSelect");
-    if (!sel) return;
-    const prev = sel.value;
-    const sources = events.filter((ev) => ev.date !== selectedDate && bagianCountForDate(ev.date) > 0);
-    sel.innerHTML = sources.map((ev) => `<option value="${ev.date}">${escapeHtml(formatEventDate(ev.date))} — ${bagianCountForDate(ev.date)} bagian</option>`).join("");
-    if (prev && sources.some((s) => s.date === prev)) sel.value = prev;
-    updateCopySummary();
-  }
-
-  function updateCopySummary() {
-    const srcDate = document.getElementById("lkCopySourceSelect")?.value || "";
-    const includePetugas = Boolean(document.getElementById("lkCopyIncludePetugas")?.checked);
-    const sum = document.getElementById("lkCopySummary");
-    if (!sum) return;
-    if (!srcDate) {
-      sum.textContent = "Pilih event sumber terlebih dahulu.";
-      return;
-    }
-    const srcRaw = rawEventFor(srcDate);
-    const srcDaerah = normalizeEvents({ [srcDate]: srcRaw })[0]?.daerah || [];
-    const srcBagian = normalizeBagianMap(srcRaw?.bagian);
-    const planned = planCopyBagian(srcBagian, srcDaerah, eventRecords(), bagianList, { includePetugas });
-    const skipped = srcBagian.length - planned.length;
-    sum.textContent = `${planned.length} bagian akan disalin ke event ${formatEventDate(selectedDate)}${skipped > 0 ? ` (${skipped} dilewati karena poligonnya sudah ada)` : ""}. Daerah induk dicocokkan otomatis.`;
-  }
-
-  function closeCopyBagModal() {
-    if (!copyModalOpen) return;
-    copyModalOpen = false;
-    copyModal?.classList.add("hidden");
-  }
-
-  async function handleSaveCopyBag(btnEl) {
-    if (!session.isEditor) return;
-    const srcDate = document.getElementById("lkCopySourceSelect")?.value || "";
-    const includePetugas = Boolean(document.getElementById("lkCopyIncludePetugas")?.checked);
-    if (!srcDate || srcDate === selectedDate) return;
-    const srcRaw = rawEventFor(srcDate);
-    const srcDaerah = normalizeEvents({ [srcDate]: srcRaw })[0]?.daerah || [];
-    const srcBagian = normalizeBagianMap(srcRaw?.bagian);
-    const planned = planCopyBagian(srcBagian, srcDaerah, eventRecords(), bagianList, { includePetugas });
-    if (!planned.length) {
-      toast("Tidak ada bagian baru yang perlu disalin (bentuknya sudah ada semua).", "info");
-      return;
-    }
-    await withButtonLock(btnEl, async () => {
-      try {
-        const n = await store.importBagianBatch(selectedDate, planned, { existingCount: bagianList.length });
-        closeCopyBagModal();
-        toast(`${n} bagian disalin ke event ini.`, "success");
-        onDataChanged();
-      } catch (err) {
-        friendlyWriteError(err, "penyalinan bagian");
-      }
-    }, "Menyalin…");
   }
 
   // === MODAL KIRIM WA (tidak berubah dari perilaku asli) ===
@@ -1894,12 +1641,29 @@ export function createLuarKotaPage({ profile = null, user = null, dataSource = n
     updateWaPreview();
   }
 
+  function onExternalDrawRequest(e) {
+    if (!bagianEnabled || !session.isEditor) return;
+    const date = e?.detail?.date || "";
+    const daerahId = e?.detail?.daerahId || "";
+    if (date && events.some((ev) => ev.date === date) && date !== selectedDate) {
+      selectedDate = date;
+      selectedId = daerahId || null;
+      selectedBagianId = null;
+      lastDetailKey = "";
+      activePointKey = "";
+      visibleKey = "";
+      if (lkEventSelect) lkEventSelect.value = selectedDate;
+      onDataChanged();
+    }
+    setTimeout(() => startDraw(daerahId), 90);
+  }
+
   // === EVENT ===
   function bindEvents() {
     if (bagianDomBound) return;
     bagianDomBound = true;
 
-    lkRetryBtn.addEventListener("click", () => subscribeData());
+    lkRetryBtn.addEventListener("click", () => ensureStore().then(() => subscribeData()));
 
     lkEventSelect?.addEventListener("change", () => {
       if (lkEventSelect.value === selectedDate) return;
@@ -1910,9 +1674,9 @@ export function createLuarKotaPage({ profile = null, user = null, dataSource = n
       lastDetailKey = "";
       activePointKey = "";
       visibleKey = "";
+      openAccSection = null;
+      inlineBagianId = null;
       closeWaModal();
-      closeImpBagModal();
-      closeCopyBagModal();
       onDataChanged();
     });
 
@@ -1935,6 +1699,32 @@ export function createLuarKotaPage({ profile = null, user = null, dataSource = n
     });
 
     lkDetail?.addEventListener("click", (e) => {
+      const accBtn = e.target.closest("[data-lk-acc]");
+      if (accBtn) {
+        const key = accBtn.dataset.lkAcc;
+        if (openAccSection === key) {
+          openAccSection = null;
+          renderDetail();
+        } else {
+          openAccSection = key;
+          if (key !== "penugasan") inlineBagianId = null;
+          renderDetail();
+          lkListCol?.scrollTo({ top: 0, behavior: "smooth" });
+        }
+        return;
+      }
+      const rowBagianBtn = e.target.closest("[data-lk-row-bagian]");
+      if (rowBagianBtn) {
+        const bid = rowBagianBtn.dataset.lkRowBagian;
+        if (inlineBagianId === bid) {
+          inlineBagianId = null;
+          renderDetail();
+        } else {
+          inlineBagianId = bid;
+          selectBagian(bid, { focus: true });
+        }
+        return;
+      }
       const selBagian = e.target.closest("[data-lk-select-bagian]");
       if (selBagian) {
         selectBagian(selBagian.dataset.lkSelectBagian, { focus: true });
@@ -1949,21 +1739,6 @@ export function createLuarKotaPage({ profile = null, user = null, dataSource = n
       const clearPet = e.target.closest("[data-lk-clear-petugas]");
       if (clearPet) {
         handleSavePetugas(clearPet.dataset.lkClearPetugas, "", null);
-        return;
-      }
-      const delBag = e.target.closest("[data-lk-delete-bagian]");
-      if (delBag) {
-        handleDeleteBagian(delBag.dataset.lkDeleteBagian);
-        return;
-      }
-      const drawFor = e.target.closest("[data-lk-draw-for]");
-      if (drawFor) {
-        startDraw(drawFor.dataset.lkDrawFor);
-        return;
-      }
-      const impFor = e.target.closest("[data-lk-import-for]");
-      if (impFor) {
-        openImpBagModal(impFor.dataset.lkImportFor);
         return;
       }
       const fitDaerah = e.target.closest("[data-lk-fit-daerah]");
@@ -1995,9 +1770,9 @@ export function createLuarKotaPage({ profile = null, user = null, dataSource = n
     lkDetail?.addEventListener("keydown", (e) => {
       if (e.key === "Enter" && e.target && e.target.id === "lkBagianPetugasInput") {
         e.preventDefault();
-        const card = lkDetail.querySelector("[data-bagian-card]");
-        const bid = card?.dataset.bagianCard;
-        if (bid) handleSavePetugas(bid, null, lkDetail.querySelector("[data-lk-save-petugas]"));
+        const card = lkDetail.querySelector(`[data-bagian-card="${CSS.escape(inlineBagianId || selectedBagianId || "")}"]`) || lkDetail.querySelector("[data-bagian-card]");
+        const bid = card?.dataset.bagianCard || selectedBagianId;
+        if (bid) handleSavePetugas(bid, null, card?.querySelector("[data-lk-save-petugas]") || lkDetail.querySelector("[data-lk-save-petugas]"));
       }
     });
 
@@ -2008,15 +1783,6 @@ export function createLuarKotaPage({ profile = null, user = null, dataSource = n
 
     // Toolbar bagian & toolbar menggambar (delegasi di lkSection)
     lkSection?.addEventListener("click", (e) => {
-      const startBtn = e.target.closest("#lkDrawStartBtn");
-      if (startBtn) {
-        if (draw.active) { cancelDraw(); } else { startDraw(selectedId || ""); }
-        return;
-      }
-      const openImp = e.target.closest("#lkImportBagOpenBtn");
-      if (openImp) { openImpBagModal(); return; }
-      const openCopy = e.target.closest("#lkCopyBagOpenBtn");
-      if (openCopy) { openCopyBagModal(); return; }
       if (e.target.closest("#lkDrawUndoBtn")) {
         if (draw.points.length) { draw.points.pop(); renderDraftPoly(); renderDrawToolbar(); }
         return;
@@ -2025,56 +1791,14 @@ export function createLuarKotaPage({ profile = null, user = null, dataSource = n
       if (e.target.closest("#lkDrawCancelBtn")) { cancelDraw(); return; }
     });
 
-    // Modal Import Bagian events
-    document.getElementById("lkImpBagClose")?.addEventListener("click", closeImpBagModal);
-    document.getElementById("lkImpBagCancel")?.addEventListener("click", closeImpBagModal);
-    impModal?.addEventListener("click", (e) => {
-      if (e.target === impModal) closeImpBagModal();
-    });
-    document.getElementById("lkImpBagFetchBtn")?.addEventListener("click", handleFetchImpBag);
-    document.getElementById("lkImpBagUrl")?.addEventListener("keydown", (e) => {
-      if (e.key === "Enter") { e.preventDefault(); handleFetchImpBag(); }
-    });
-    document.getElementById("lkImpBagFile")?.addEventListener("change", (e) => {
-      handleImportBagFile(e.target.files?.[0] || null);
-    });
-    document.getElementById("lkImpBagSaveBtn")?.addEventListener("click", (e) => handleSaveImportBag(e.currentTarget));
-    document.getElementById("lkImpBagBody")?.addEventListener("input", (e) => {
-      const pid = e.target?.dataset?.impPetugas;
-      if (!pid) return;
-      const item = impBag.items.find((it) => it.tempId === pid);
-      if (item) item.petugas = e.target.value;
-    });
-    document.getElementById("lkImpBagBody")?.addEventListener("change", (e) => {
-      const did = e.target?.dataset?.impDaerah;
-      if (!did) return;
-      const item = impBag.items.find((it) => it.tempId === did);
-      if (item) item.daerah_id = e.target.value;
-    });
-    document.getElementById("lkImpBagBody")?.addEventListener("click", (e) => {
-      const rem = e.target.closest("[data-imp-remove]");
-      if (!rem) return;
-      impBag.items = impBag.items.filter((it) => it.tempId !== rem.dataset.impRemove);
-      renderImpPreviewRows();
-    });
-
-    // Modal Salin Bagian events
-    document.getElementById("lkCopyClose")?.addEventListener("click", closeCopyBagModal);
-    document.getElementById("lkCopyCancel")?.addEventListener("click", closeCopyBagModal);
-    copyModal?.addEventListener("click", (e) => {
-      if (e.target === copyModal) closeCopyBagModal();
-    });
-    document.getElementById("lkCopySourceSelect")?.addEventListener("change", updateCopySummary);
-    document.getElementById("lkCopyIncludePetugas")?.addEventListener("change", updateCopySummary);
-    document.getElementById("lkCopySaveBtn")?.addEventListener("click", (e) => handleSaveCopyBag(e.currentTarget));
-
     document.addEventListener("keydown", (e) => {
       if (e.key !== "Escape") return;
       if (draw.active) { cancelDraw(); return; }
-      if (impModalOpen) { closeImpBagModal(); return; }
-      if (copyModalOpen) { closeCopyBagModal(); return; }
       if (waOpen) closeWaModal();
     });
+
+    // Permintaan menggambar dari halaman Kelola Luar Kota (panel Atur Bagian Daerah)
+    window.addEventListener("terita:lk-start-draw", onExternalDrawRequest);
 
     // Tombol "Salin link" di popup peta
     document.addEventListener("click", async (e) => {
@@ -2145,7 +1869,14 @@ export function createLuarKotaPage({ profile = null, user = null, dataSource = n
   lkOffManageBtn.textContent = `Buka Kelola ${LUAR_KOTA_LABEL}`;
   ensureBagianDom();
   bindEvents();
-  subscribeData();
+  ensureStore().then(() => subscribeData()).catch((err) => {
+    flagsKnown = true;
+    eventsKnown = true;
+    featureActive = true;
+    eventsError = err?.message || "Tidak bisa memuat koneksi database";
+    lkErrorText.textContent = `Data ${LUAR_KOTA_LABEL} tidak bisa dimuat (${eventsError}).`;
+    showPanel("error");
+  });
 
   window.addEventListener("terita:themechange", () => {
     if (map && !lkContent.classList.contains("hidden")) updateSelectionStyles();
@@ -2164,6 +1895,7 @@ export function createLuarKotaPage({ profile = null, user = null, dataSource = n
       if (draw.active) cancelDraw(false);
       if (immersiveObserver) { immersiveObserver.disconnect(); immersiveObserver = null; }
       window.removeEventListener("resize", onWindowResize);
+      window.removeEventListener("terita:lk-start-draw", onExternalDrawRequest);
       document.body.classList.remove("lk-bagian-screen");
       resetSubscriptions();
     }
