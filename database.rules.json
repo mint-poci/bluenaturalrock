@@ -163,6 +163,48 @@
               }
             }
           }
+        },
+        "bagian": {
+          "$bagianId": {
+            ".write": "auth != null && (auth.token.email === 'edenpemalang@gmail.com' || root.child('users').child(auth.token.email.replace('.', ',')).child('role_daerah').val().matches(/^(hamba_daerah|asisten_hamba_daerah)$/))",
+            ".validate": "!newData.exists() || (newData.hasChildren(['daerah_id', 'petugas', 'koordinat']) && newData.child('daerah_id').isString() && newData.child('petugas').isString())",
+            "petugas": {
+              ".write": "auth != null && (auth.token.email === 'edenpemalang@gmail.com' || root.child('users').child(auth.token.email.replace('.', ',')).child('role_daerah').val().matches(/^(hamba_daerah|asisten_hamba_daerah|pengawas_dinas|koordinator_badan_penatua)$/))",
+              ".validate": "newData.isString() && newData.val().length <= 120"
+            },
+            "diperbarui_oleh": {
+              ".write": "auth != null && (auth.token.email === 'edenpemalang@gmail.com' || root.child('users').child(auth.token.email.replace('.', ',')).child('role_daerah').val().matches(/^(hamba_daerah|asisten_hamba_daerah|pengawas_dinas|koordinator_badan_penatua)$/))",
+              ".validate": "newData.isString() && newData.val().length <= 200"
+            },
+            "diperbarui_pada": {
+              ".write": "auth != null && (auth.token.email === 'edenpemalang@gmail.com' || root.child('users').child(auth.token.email.replace('.', ',')).child('role_daerah').val().matches(/^(hamba_daerah|asisten_hamba_daerah|pengawas_dinas|koordinator_badan_penatua)$/))",
+              ".validate": "newData.isString() && newData.val().length <= 40"
+            },
+            "daerah_id": {
+              ".validate": "newData.isString() && newData.val().length <= 80"
+            },
+            "warna": {
+              ".validate": "!newData.exists() || (newData.isString() && newData.val().matches(/^#[0-9a-fA-F]{6}$/))"
+            },
+            "dibuat_oleh": {
+              ".validate": "newData.isString() && newData.val().length <= 200"
+            },
+            "dibuat_pada": {
+              ".validate": "newData.isString() && newData.val().length <= 40"
+            },
+            "koordinat": {
+              ".validate": "newData.hasChildren(['0', '1', '2'])",
+              "$ptIdx": {
+                ".validate": "$ptIdx.matches(/^([0-9]|[1-9][0-9]{1,2}|1[0-9]{3})$/)",
+                "0": {
+                  ".validate": "newData.isNumber() && newData.val() >= -90 && newData.val() <= 90"
+                },
+                "1": {
+                  ".validate": "newData.isNumber() && newData.val() >= -180 && newData.val() <= 180"
+                }
+              }
+            }
+          }
         }
       }
     }
