@@ -534,7 +534,7 @@ export function createLuarKotaPage({ profile = null, user = null, dataSource = n
     } else {
       lkEventSelect.disabled = false;
       lkEventSelect.innerHTML = events.map((ev) => {
-        const suffix = ev.date === today ? " · Hari ini" : (ev.date < today ? " · Lewat" : "");
+        const suffix = ev.date < today ? " · Lewat" : "";
         return `<option value="${ev.date}"${ev.date === selectedDate ? " selected" : ""}>${escapeHtml(formatEventDate(ev.date) + suffix)}</option>`;
       }).join("");
     }
@@ -1024,7 +1024,6 @@ export function createLuarKotaPage({ profile = null, user = null, dataSource = n
       {
         key: "titik",
         title: "Titik Kumpul",
-        meta: pdl ? "1 titik" : "Belum diatur",
         body: pdl
           ? `<div class="lk-bacc-line">
               <button type="button" class="lk-bacc-main${activePointKey === "pdl" ? " is-active" : ""}" data-lk-place="pdl" data-lk-pdl="1">
@@ -1038,7 +1037,6 @@ export function createLuarKotaPage({ profile = null, user = null, dataSource = n
       {
         key: "parkir",
         title: "Parkir",
-        meta: `${parkirItems.length} titik`,
         body: parkirItems.length
           ? parkirItems.map(({ rec, p }) => {
               const key = `${rec.id}:${p.id}`;
@@ -1055,7 +1053,6 @@ export function createLuarKotaPage({ profile = null, user = null, dataSource = n
       {
         key: "penugasan",
         title: "Penugasan Daerah",
-        meta: orderedBagian.length ? `${orderedBagian.length} bagian · ${assignedCount} ditugaskan` : "Belum ada bagian",
         body: orderedBagian.length
           ? orderedBagian.map((b) => {
               const idx = bagianIndexInEvent(b.id);
@@ -1099,7 +1096,6 @@ export function createLuarKotaPage({ profile = null, user = null, dataSource = n
       html += `<div class="lk-acc${open ? " is-open" : ""}" data-acc="${sec.key}">
         <button type="button" class="lk-acc-head" data-lk-acc="${sec.key}" aria-expanded="${open}">
           <span class="lk-acc-title">${sec.title}</span>
-          <span class="lk-acc-meta">${sec.meta}</span>
           ${chev}
         </button>
         ${open ? `<div class="lk-acc-body">${sec.body}</div>` : ""}
@@ -1149,9 +1145,6 @@ export function createLuarKotaPage({ profile = null, user = null, dataSource = n
       html += renderBagianCardHtml(bagian);
     } else if (selected) {
       html += renderDaerahBagianHtml(selected);
-    } else if (bagianList.length > 0) {
-      const assigned = bagianList.filter((b) => b.petugas).length;
-      html += `<div class="lk-bagian-overview-strip"><span><strong>${bagianList.length}</strong> bagian di event ini</span><span>${assigned} sudah ditugaskan · ${bagianList.length - assigned} belum</span></div>`;
     }
 
     if (pdl) {

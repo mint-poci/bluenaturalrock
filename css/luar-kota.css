@@ -1890,9 +1890,10 @@ body.lk-bagian-screen #pageLuarKota .lk-list-col {
 @media (max-width: 1023px) {
   body.lk-bagian-screen main { max-width: 680px; width: 100%; margin: 0 auto; padding: 0.45rem 0.65rem 0; }
   body.lk-bagian-screen #pageLuarKota .lk-event-label { display: none; }
+  body.lk-bagian-screen #pageLuarKota .lk-event-bar { flex-wrap: nowrap; }
   body.lk-bagian-screen #pageLuarKota .lk-event-select { order: 0; flex: 1 1 auto; min-width: 0; max-width: none; width: auto; }
-  body.lk-bagian-screen #pageLuarKota .lk-event-bar .lk-pill { order: 1; }
-  body.lk-bagian-screen #pageLuarKota .lk-event-bar .lk-wa-all-btn { order: 2; margin-left: 0; width: 34px; height: 34px; }
+  body.lk-bagian-screen #pageLuarKota .lk-event-bar .lk-pill { order: 1; flex: none; margin-left: 0; }
+  body.lk-bagian-screen #pageLuarKota .lk-event-bar .lk-wa-all-btn { order: 2; flex: none; margin-left: 0; width: 34px; height: 34px; }
   body.lk-bagian-screen #pageLuarKota .lk-layout { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; gap: 6px; overflow: hidden; }
   body.lk-bagian-screen #pageLuarKota .lk-map-col { order: -1; flex: none; z-index: 5; }
   body.lk-bagian-screen #pageLuarKota .lk-map-stage { flex: none; border-radius: 12px; }
@@ -1959,8 +1960,9 @@ body.lk-bagian-screen #pageLuarKota .lk-list-col {
     margin: 0 !important;
     padding: 0.35rem 8px 0 !important;
   }
-  body.lk-bagian-screen #pageLuarKota .lk-event-bar { width: 100% !important; margin-left: 0 !important; margin-right: 0 !important; }
-  body.lk-bagian-screen #pageLuarKota .lk-event-select { width: 100% !important; max-width: none !important; }
+  body.lk-bagian-screen #pageLuarKota .lk-event-bar { width: 100% !important; margin-left: 0 !important; margin-right: 0 !important; flex-wrap: nowrap !important; }
+  body.lk-bagian-screen #pageLuarKota .lk-event-select { flex: 1 1 auto !important; width: auto !important; min-width: 0 !important; max-width: none !important; }
+  body.lk-bagian-screen #pageLuarKota .lk-nav-sub { display: none !important; }
   body.lk-bagian-screen #pageLuarKota .lk-layout {
     align-items: stretch !important;
     width: 100% !important;
@@ -2017,6 +2019,7 @@ body.lk-bagian-screen #pageLuarKota .lk-list-col {
   width: 100%;
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 8px;
   padding: 13px 14px;
   background: var(--surface);
@@ -2029,18 +2032,7 @@ body.lk-bagian-screen #pageLuarKota .lk-list-col {
 }
 .lk-page .lk-acc-head:hover, .lk-page .lk-acc-head:active { background: var(--hover); }
 .lk-page .lk-acc-title { flex: none; font-size: 0.92rem; font-weight: 800; color: var(--text); letter-spacing: -0.01em; }
-.lk-page .lk-acc-meta {
-  flex: 1 1 auto;
-  min-width: 0;
-  font-size: 0.73rem;
-  font-weight: 600;
-  color: var(--text-muted);
-  text-align: right;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.lk-page .lk-acc-chev { flex: none; color: var(--text-muted); transition: transform 0.18s ease, color 0.18s ease; }
+.lk-page .lk-acc-chev { flex: none; margin-left: auto; color: var(--text-muted); transition: transform 0.18s ease, color 0.18s ease; }
 .lk-page .lk-acc.is-open .lk-acc-chev { transform: rotate(-90deg); color: var(--primary); }
 .lk-page .lk-acc.is-open .lk-acc-head { border-bottom: 1px solid var(--border); background: var(--surface-2); }
 .lk-page .lk-acc-body { padding: 6px 7px 8px; display: flex; flex-direction: column; gap: 3px; }
