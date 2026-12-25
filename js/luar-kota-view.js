@@ -44,7 +44,8 @@ import {
   parseBagianKml,
   buildBagianWaMessage,
   buildBagianWaUrl,
-  planCopyBagian
+  planCopyBagian,
+  isBagianFeatureEnabled
 } from "./luar-kota-bagian-core.js";
 
 const SEND_ICON_SVG = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="22 2 15 22 11 13 2 9 22 2" fill="none"/><line x1="22" y1="2" x2="11" y2="13"/></svg>`;
@@ -61,6 +62,7 @@ export function createLuarKotaPage({ profile = null, user = null, dataSource = n
     isEditor: isLuarKotaEditor(profile, email),
     canAssign: isTipe1Assigner(profile, email)
   };
+  const bagianEnabled = isBagianFeatureEnabled();
 
   const store = dataSource || createFirebaseLuarKotaDataSource({
     getContext: () => ({ email: session.email, name: session.name })
@@ -277,6 +279,7 @@ export function createLuarKotaPage({ profile = null, user = null, dataSource = n
 
   // === DOM TAMBAHAN BAGIAN & MODE PETA TETAP ===
   function ensureBagianDom() {
+    if (!bagianEnabled) return;
     if (bagianDomReady) return;
     bagianDomReady = true;
     if (lkSection) lkSection.classList.add("bagian-ui");
@@ -602,7 +605,7 @@ export function createLuarKotaPage({ profile = null, user = null, dataSource = n
     }
 
     const rawEv = rawEventFor(selectedDate);
-    bagianList = normalizeBagianMap(rawEv?.bagian);
+    bagianList = bagianEnabled ? normalizeBagianMap(rawEv?.bagian) : [];
 
     if (selectedId && !eventRecords().some((r) => r.id === selectedId)) selectedId = null;
     if (selectedBagianId && !bagianList.some((b) => b.id === selectedBagianId)) selectedBagianId = null;

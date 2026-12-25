@@ -388,3 +388,28 @@ export function planCopyBagian(sourceBagian = [], sourceDaerah = [], targetDaera
   }
   return out;
 }
+
+// === SAKLAR REVERT TAMPILAN LAMA ===
+// Ubah BAGIAN_FEATURE_DEFAULT menjadi false untuk mematikan seluruh fitur bagian
+// dari kode (UI & layout kembali persis seperti sebelum fitur bagian) tanpa menghapus data.
+// Bisa juga diatur per-browser lewat localStorage "terita_lk_bagian_off" = "1" atau URL ?bagian=0.
+export const BAGIAN_FEATURE_DEFAULT = true;
+export const BAGIAN_OFF_STORAGE_KEY = "terita_lk_bagian_off";
+
+export function isBagianFeatureEnabled({ locationSearch = null, storage = null } = {}) {
+  try {
+    const search = locationSearch !== null
+      ? locationSearch
+      : (typeof window !== "undefined" ? window.location.search : "");
+    const q = new URLSearchParams(search || "").get("bagian");
+    if (q === "0" || q === "off" || q === "lama") return false;
+    if (q === "1" || q === "on") return true;
+  } catch (_) { /* abaikan URL tidak valid */ }
+  try {
+    const s = storage !== null
+      ? storage
+      : (typeof localStorage !== "undefined" ? localStorage : null);
+    if (s && s.getItem(BAGIAN_OFF_STORAGE_KEY) === "1") return false;
+  } catch (_) { /* localStorage mungkin diblokir */ }
+  return BAGIAN_FEATURE_DEFAULT !== false;
+}

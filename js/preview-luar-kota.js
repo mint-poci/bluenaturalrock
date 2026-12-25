@@ -6,7 +6,7 @@
 
 import { createLuarKotaPage } from "./luar-kota-view.js";
 import { FEATURE_FLAG, todayKey } from "./luar-kota-core.js";
-import { pickNextBagianColor } from "./luar-kota-bagian-core.js";
+import { pickNextBagianColor, isBagianFeatureEnabled, BAGIAN_OFF_STORAGE_KEY } from "./luar-kota-bagian-core.js";
 import { showToast } from "./ui.js";
 
 const STORAGE_KEY = "terita_preview_lk_bagian_v1";
@@ -364,9 +364,20 @@ function mountPreviewToolbar() {
       <a class="pv-btn${variant === "mobile" ? " is-active" : ""}" href="${withParams({ variant: "mobile" })}">HP</a>
       <a class="pv-btn${variant === "desktop" ? " is-active" : ""}" href="${withParams({ variant: "desktop" })}">Desktop</a>
       <button type="button" class="pv-btn" id="pvSampleKmlBtn" title="Unduh file .kml berisi 2 poligon baru di Daerah Selatan Timur untuk dicoba di tombol Import">Contoh .kml</button>
+      <button type="button" class="pv-btn" id="pvBagianModeBtn" title="Saklar kembali ke tampilan Luar Kota lama (data bagian tidak dihapus)" style="font-weight:700;">${isBagianFeatureEnabled() ? "Revert Tampilan Lama" : "Aktifkan Bagian Lagi"}</button>
       <button type="button" class="pv-btn" id="pvResetBtn" title="Hapus semua perubahan di browser dan kembalikan data contoh awal">Reset</button>
     </div>
   `;
+  if (!isBagianFeatureEnabled()) {
+    const badge = bar.querySelector(".pv-badge");
+    if (badge) { badge.textContent = "Preview · Mode Lama"; badge.style.background = "rgba(245, 158, 11, 0.18)"; badge.style.color = "#b45309"; }
+  }
+  bar.querySelector("#pvBagianModeBtn")?.addEventListener("click", () => {
+    const nextOn = !isBagianFeatureEnabled();
+    if (nextOn) localStorage.removeItem(BAGIAN_OFF_STORAGE_KEY);
+    else localStorage.setItem(BAGIAN_OFF_STORAGE_KEY, "1");
+    window.location.href = withParams({});
+  });
   bar.querySelector("#pvRoleSelect")?.addEventListener("change", (e) => {
     window.location.href = withParams({ role: e.target.value });
   });
