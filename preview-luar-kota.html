@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="id" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Preview Bagian Luar Kota — Terita</title>
+  <link rel="icon" type="image/png" href="icons/icon-192.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+  <link rel="stylesheet" href="css/shared.css" />
+  <script>
+    (function () {
+      var p = new URLSearchParams(window.location.search);
+      var v = p.get('variant') || p.get('mode');
+      if (v !== 'desktop' && v !== 'mobile') v = (window.innerWidth || 0) >= 1024 ? 'desktop' : 'mobile';
+      var link = document.createElement('link');
+      link.rel = 'stylesheet';
+      link.href = v === 'desktop' ? 'css/desktop.css' : 'css/style.css';
+      document.head.appendChild(link);
+      var t = localStorage.getItem('theme') === 'dark' ? 'dark' : 'light';
+      document.documentElement.setAttribute('data-theme', t);
+    })();
+  </script>
+  <link rel="stylesheet" href="css/luar-kota.css" />
+  <link rel="stylesheet" href="css/import-mymaps.css" />
+  <style>
+    .pv-bar {
+      flex: none;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      background: var(--card, #ffffff);
+      border-bottom: 1px solid var(--glass-border, var(--border, #e2e8f0));
+      font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+      font-size: 12px;
+      color: var(--text, #0f172a);
+      overflow-x: auto;
+      white-space: nowrap;
+      scrollbar-width: none;
+      z-index: 95;
+    }
+    .pv-bar::-webkit-scrollbar { display: none; }
+    .pv-badge {
+      flex: none;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: rgba(37, 99, 235, 0.1);
+      color: var(--primary, #2563eb);
+      font-weight: 800;
+      font-size: 10.5px;
+      letter-spacing: 0.02em;
+    }
+    .pv-label { font-weight: 700; font-size: 11.5px; margin: 0; color: inherit; flex: none; }
+    .pv-select {
+      width: auto !important;
+      min-height: 30px !important;
+      height: 30px;
+      padding: 3px 8px !important;
+      font-size: 12px !important;
+      font-weight: 600;
+      border-radius: 8px !important;
+      background: var(--input-bg, #f8fafc) !important;
+      color: var(--text, #0f172a) !important;
+      border: 1px solid var(--glass-border, var(--border, #cbd5e1)) !important;
+      flex: none;
+    }
+    .pv-desc { color: var(--muted, #64748b); font-size: 11.5px; }
+    .pv-links { display: flex; align-items: center; gap: 5px; margin-left: auto; flex: none; }
+    .pv-btn {
+      display: inline-flex; align-items: center; justify-content: center;
+      height: 30px; padding: 0 10px; border-radius: 8px;
+      border: 1px solid var(--glass-border, var(--border, #cbd5e1));
+      background: transparent; color: var(--text, #0f172a);
+      font-family: inherit; font-size: 11.5px; font-weight: 700;
+      text-decoration: none; cursor: pointer;
+    }
+    .pv-btn:hover, .pv-btn.is-active { border-color: var(--primary, #2563eb); color: var(--primary, #2563eb); background: rgba(37, 99, 235, 0.08); }
+    @media (max-width: 900px) { .pv-desc { display: none; } }
+    @media (max-width: 640px) { .pv-bar { padding: 5px 6px; gap: 5px; font-size: 11px; } .pv-label, .pv-badge { display: none; } .pv-btn { padding: 0 7px; font-size: 11px; } .pv-select { font-size: 11px !important; } .pv-links { margin-left: 2px; } }
+    .bottom-nav .bnav-btn { border: none; background: transparent; cursor: pointer; font-family: inherit; }
+  </style>
+</head>
+<body>
+  <div id="appNavbar"></div>
+  <div id="pvBar" class="pv-bar" role="region" aria-label="Kontrol preview"></div>
+  <main>
+<section id="pageLuarKota" class="lk-page" style="display: none;">
+      <div class="lk-wrap">
+        <div class="lk-state" id="lkLoading">
+          <div class="spinner" aria-hidden="true"></div>
+          <p class="gate-muted">Memuat data…</p>
+        </div>
+    
+        <div class="lk-state hidden" id="lkError">
+          <div class="lk-state-icon is-error" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+          </div>
+          <h2>Gagal memuat data</h2>
+          <p id="lkErrorText">—</p>
+          <button class="btn btn-outline" id="lkRetryBtn" type="button">Muat ulang</button>
+        </div>
+    
+        <div class="lk-state hidden" id="lkOff">
+          <div class="lk-state-icon is-off" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M5 22V4"/><polygon points="5 4 16 4 14 8 16 12 5 12"/></svg>
+          </div>
+          <h2 id="lkOffTitle">Fitur belum diaktifkan</h2>
+          <p id="lkOffText">—</p>
+          <a class="btn btn-primary hidden" id="lkOffManageBtn" href="kelola-luar-kota.html">Buka Kelola Luar Kota</a>
+        </div>
+    
+        <div class="lk-content hidden" id="lkContent">
+          <div class="lk-event-bar">
+            <label class="lk-event-label" for="lkEventSelect">Event</label>
+            <select id="lkEventSelect" class="lk-event-select"></select>
+            <span class="lk-pill hidden" id="lkEventBadge"></span>
+            <button type="button" class="lk-wa-all-btn" id="lkWaAllBtn" aria-label="Kirim WA beberapa daerah" title="Kirim WA beberapa daerah"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg></button>
+          </div>
+          <div class="lk-layout">
+          <aside class="lk-list-col" aria-label="Daftar daerah luar kota">
+            <div class="lk-list-head">
+              <h2>Daftar Daerah</h2>
+              <span class="lk-count-pill" id="lkDaerahCount">0</span>
+            </div>
+            <div class="lk-list" id="lkList"></div>
+            <section class="lk-detail" id="lkDetail" aria-label="Detail lokasi luar kota"></section>
+          </aside>
+
+          <section class="lk-map-col" aria-label="Peta daerah luar kota">
+            <div class="lk-map-nav" role="group" aria-label="Navigasi antar daerah">
+              <button type="button" class="lk-nav-btn" id="lkPrevBtn" aria-label="Daerah sebelumnya" title="Daerah sebelumnya">&#8249;</button>
+              <div class="lk-nav-info">
+                <span class="lk-nav-label" id="lkNavLabel">Semua daerah</span>
+                <span class="lk-nav-sub" id="lkNavSub">—</span>
+              </div>
+              <button type="button" class="lk-nav-btn" id="lkNextBtn" aria-label="Daerah berikutnya" title="Daerah berikutnya">&#8250;</button>
+              <button type="button" class="lk-nav-fit" id="lkFitAllBtn">Fit semua</button>
+            </div>
+            <div class="lk-map-stage">
+              <div class="lk-map" id="lkMap"></div>
+              <div class="lk-map-legend" aria-label="Legenda peta">
+                <span><i class="lk-lg-daerah"></i>Daerah</span>
+                <span><i class="lk-lg-parkir"></i>Parkir</span>
+                <span><i class="lk-lg-pdl"></i>PDL</span>
+              </div>
+            </div>
+          </section>
+          </div>
+        </div>
+      </div>
+
+    <!-- ============ MODAL KIRIM WA ============ -->
+    <div class="modal-backdrop hidden" id="waModal" role="dialog" aria-modal="true" aria-labelledby="waTitle">
+      <div class="modal modal-wa">
+        <div class="modal-head">
+          <h2 id="waTitle">Kirim via WhatsApp</h2>
+          <button type="button" class="modal-close" id="waClose" aria-label="Tutup">&times;</button>
+        </div>
+        <div class="modal-body">
+          <section class="wa-section">
+            <h3>Daerah yang dikirim</h3>
+            <div class="wa-daerah-list" id="waDaerahList"></div>
+          </section>
+  
+          <section class="wa-section">
+            <h3>Pilih isi pesan</h3>
+            <div class="wa-options">
+              <label class="wa-option" for="waOptDaerah">
+                <input type="checkbox" id="waOptDaerah" checked />
+                <span class="wa-option-title">Daerah</span>
+                <span class="wa-option-sub">Link peta My Maps</span>
+              </label>
+              <label class="wa-option" for="waOptPdl">
+                <input type="checkbox" id="waOptPdl" />
+                <span class="wa-option-title">Titik PDL</span>
+                <span class="wa-option-sub">Lokasi PDL</span>
+              </label>
+              <label class="wa-option" for="waOptParkir">
+                <input type="checkbox" id="waOptParkir" />
+                <span class="wa-option-title">Titik Parkir</span>
+                <span class="wa-option-sub">Pilih titik di peta</span>
+              </label>
+            </div>
+          </section>
+  
+          <section class="wa-section hidden" id="waPickerSection">
+            <h3>Pilih titik di peta</h3>
+            <p class="wa-hint" id="waPickerHint"></p>
+            <div class="wa-picker" id="waPickerMap"></div>
+          </section>
+  
+          <section class="wa-section">
+            <h3>Pratinjau pesan</h3>
+            <pre class="wa-preview" id="waPreview"></pre>
+          </section>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-outline" id="waCopyBtn" disabled>Salin teks</button>
+          <button type="button" class="btn btn-primary" id="waSendBtn" disabled>Kirim WA</button>
+        </div>
+      </div>
+    </div>
+  
+    </section>
+  </main>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+  <script type="module" src="js/preview-luar-kota.js"></script>
+</body>
+</html>
