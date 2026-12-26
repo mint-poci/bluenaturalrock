@@ -383,7 +383,7 @@ main {
   border-radius: 0;
   box-shadow: none;
   padding: 0.8rem 1rem;
-  text-align: left;
+  text-align: center;
   cursor: pointer;
   transition: background-color 0.15s ease;
 }
@@ -555,7 +555,7 @@ main {
 /* Kartu Aksi Cepat: dua kartu berdampingan (desktop) */
 .s13-card-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: 1fr;
   gap: 0.85rem;
   margin-bottom: 0.85rem;
   align-items: stretch;
@@ -575,20 +575,8 @@ main {
 }
 .s13-card-grid .s13-card-title { font-size: 0.9rem; }
 .s13-card-grid .s13-card-sub { font-size: 0.74rem; }
-#toolFeatureCard .btn-primary {
-  background: var(--card);
-  color: var(--text);
-  border: 1px solid var(--border);
-  box-shadow: none;
-}
-#toolFeatureCard .btn-primary:hover { background: var(--hover); }
 
 /* BOTTOM HOME GRID (UNSLOPPED) */
-.home-bottom-grid {
-  display: grid;
-  grid-template-columns: 1.45fr 1fr;
-  gap: 0.85rem;
-}
 
 .home-panel {
   background: var(--card);
@@ -621,55 +609,12 @@ main {
   letter-spacing: -0.01em;
 }
 
-.home-count-pill { background: rgba(37, 99, 235, 0.1); color: var(--primary); padding: 0.1rem 0.48rem; border-radius: 999px; font-weight: 600; font-size: 0.7rem; }
 
-.home-active-list {
-  display: flex;
-  flex-direction: column;
-  gap: 0;
-}
 
-.home-active-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  padding: 0.5rem 0;
-  border-radius: 0;
-  border: 0;
-  border-bottom: 1px solid var(--glass-border);
-  background: transparent;
-  cursor: pointer;
-  transition: background-color 0.15s ease;
-}
-.home-active-row:last-child { border-bottom: 0; }
 
-.home-active-row:hover {
-  background: var(--hover);
-}
 
-.home-active-title {
-  font-size: 0.82rem;
-  font-weight: 500;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
 
-.home-active-sub {
-  font-size: 0.73rem;
-  color: var(--muted);
-}
 
-.home-active-pill {
-  font-size: 0.7rem;
-  font-weight: 500;
-  padding: 0.14rem 0.5rem;
-  border-radius: 999px;
-  background: rgba(37, 99, 235, 0.1);
-  color: var(--primary);
-  flex-shrink: 0;
-}
 
 .home-coverage-head {
   display: flex;

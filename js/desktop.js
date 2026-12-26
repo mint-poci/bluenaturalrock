@@ -194,7 +194,7 @@ bindDelegatedLists({
 });
 
 // Prefetch koordinat saat kartu peta disentuh/di-hover supaya detail terasa instan
-["territoryList", "homeActiveList"].forEach((elId) => {
+["territoryList"].forEach((elId) => {
   const el = document.getElementById(elId);
   if (!el) return;
   const prefetch = (e) => {
@@ -357,9 +357,6 @@ onAuthStateChanged(auth, async (user) => {
 
     const s13Card = document.getElementById("s13FeatureCard");
     if (s13Card) s13Card.style.display = "flex";
-
-    const toolCard = document.getElementById("toolFeatureCard");
-    if (toolCard) toolCard.style.display = "flex";
 
     listenS13Logs();
     initLuarKotaFeature();
@@ -687,10 +684,7 @@ function listenTerritories() {
 function renderHomeBottomWidgets() {
   const allList = Object.values(allTerritories || {});
   const list = allList.filter(t => isMyTerritory(t));
-  const { activeItems, curYear, prevYear, thisYearCount, lastYearCount, allTimeCount, totalCount, pct } = computeHomeStats(list);
-
-  const badgeEl = document.getElementById("homeActiveBadge");
-  if (badgeEl) badgeEl.textContent = activeItems.length;
+  const { curYear, prevYear, thisYearCount, lastYearCount, allTimeCount, totalCount, pct } = computeHomeStats(list);
 
   const tyLbl = document.getElementById("homeStatThisYearLabel");
   const tyVal = document.getElementById("homeStatThisYearVal");
@@ -709,32 +703,6 @@ function renderHomeBottomWidgets() {
   if (pctEl) pctEl.textContent = `${pct}%`;
   if (detailEl) detailEl.textContent = `${allTimeCount} / ${totalCount} peta`;
   if (barEl) barEl.style.width = `${pct}%`;
-
-  const container = document.getElementById("homeActiveList");
-  if (!container) return;
-
-  if (activeItems.length === 0) {
-    container.innerHTML = `<div style="font-size: 0.82rem; color: var(--muted); padding: 0.75rem 0;">Belum ada peta yang sedang dikerjakan saat ini.</div>`;
-    return;
-  }
-
-  container.innerHTML = activeItems.slice(0, 3).map(t => {
-    const title = t.nama || t.kode || t.id || "Peta";
-    const kdl = t.kdl || "-";
-    const rawHolder = (t.pemegang || "").trim();
-    const isKdlHolder = !rawHolder || rawHolder.toLowerCase() === kdl.toLowerCase() || /^kdl\b/i.test(rawHolder);
-    const holder = isKdlHolder ? "Daerah Kelompok" : rawHolder;
-    const dueTag = t.jatuh_tempo_audit ? ` • Tempo ${formatDateDDMMYYYY(t.jatuh_tempo_audit)}` : "";
-    return `
-      <div class="home-active-row" data-tid="${escapeHtml(t.id)}">
-        <div style="min-width:0;">
-          <div class="home-active-title">${escapeHtml(title)}</div>
-          <div class="home-active-sub">${escapeHtml(kdl)} • ${escapeHtml(holder)}${escapeHtml(dueTag)}</div>
-        </div>
-        <span class="home-active-pill">Aktif</span>
-      </div>
-    `;
-  }).join("");
 }
 
 function renderHomeOverview() {
@@ -2336,11 +2304,6 @@ document.getElementById("switchMobileBtn")?.addEventListener("click", () => {
   window.location.replace("dashboard.html" + window.location.search);
 });
 
-document.getElementById("homeGoTerritoriesBtn")?.addEventListener("click", () => {
-  statusQuickFilter = "work";
-  renderList();
-  switchPage("pageTerritories");
-});
 document.getElementById("homeQuickManageBtn")?.addEventListener("click", () => switchPage("pageTerritories"));
 document.getElementById("homeQuickMapBtn")?.addEventListener("click", () => switchPage("pageFullMap"));
 

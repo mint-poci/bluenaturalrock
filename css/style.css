@@ -155,7 +155,7 @@ main { max-width: 680px; width: 100%; margin: 0.85rem auto; padding: 0 0.9rem; }
   border-radius: 0;
   box-shadow: none;
   padding: 0.75rem 0.85rem;
-  text-align: left; cursor: pointer;
+  text-align: center; cursor: pointer;
   transition: background-color 0.12s ease;
 }
 .ov-card:first-child { border-left: 0; }
@@ -497,13 +497,6 @@ main { max-width: 680px; width: 100%; margin: 0.85rem auto; padding: 0 0.9rem; }
   white-space: nowrap;
 }
 .s13-card-grid .btn .ico-sm { width: 14px; height: 14px; }
-#toolFeatureCard .btn-primary {
-  background: var(--card);
-  color: var(--text);
-  border: 1px solid var(--border);
-  box-shadow: none;
-}
-#toolFeatureCard .btn-primary:hover { background: var(--hover); }
 .s13-card-grid .s13-last-log {
   margin-top: 0.5rem;
   padding-top: 0.45rem;
@@ -917,21 +910,6 @@ main { max-width: 680px; width: 100%; margin: 0.85rem auto; padding: 0 0.9rem; }
 .home-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
 .home-panel-title-group { display: flex; align-items: center; gap: 0.45rem; }
 .home-panel-title { font-size: 0.9rem; font-weight: 600; letter-spacing: -0.01em; }
-.home-count-pill { background: rgba(37, 99, 235, 0.1); color: var(--primary); padding: 0.1rem 0.48rem; border-radius: 999px; font-weight: 600; font-size: 0.7rem; }
-.home-active-list { display: flex; flex-direction: column; gap: 0; }
-.home-active-row {
-  display: flex; align-items: center; justify-content: space-between; gap: 0.65rem;
-  padding: 0.55rem 0; border-radius: 0;
-  border: 0; border-bottom: 1px solid var(--glass-border); background: transparent; cursor: pointer;
-}
-.home-active-row:last-child { border-bottom: 0; }
-.home-active-row:hover, .home-active-row:active { background: var(--hover); }
-.home-active-title { font-size: 0.83rem; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.home-active-sub { font-size: 0.73rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 0.1rem; }
-.home-active-pill {
-  font-size: 0.7rem; font-weight: 500; padding: 0.14rem 0.5rem;
-  border-radius: 999px; background: rgba(37, 99, 235, 0.1); color: var(--primary); flex-shrink: 0;
-}
 .home-coverage-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 0.35rem; }
 .home-coverage-detail { font-size: 0.73rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 .home-coverage-bar-row { display: flex; align-items: center; gap: 0.65rem; }

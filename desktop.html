@@ -103,7 +103,7 @@
         </div>
       </div>
 
-      <!-- Kartu Aksi Cepat: S-13 & Alat Peta (Khusus 4 Role Tipe 1) -->
+      <!-- Kartu Aksi Cepat: S-13 (Khusus 4 Role Tipe 1) -->
       <div class="s13-card-grid" id="s13CardGrid" style="display: none;">
       <div class="s13-feature-card" id="s13FeatureCard" style="display: none;">
         <div class="s13-horizontal-row">
@@ -140,87 +140,50 @@
         <div id="s13LogList" style="display: none; margin-top: 0.6rem; padding-top: 0.5rem; border-top: 1px solid var(--glass-border); flex-direction: column; gap: 0.35rem;"></div>
       </div>
 
-      <!-- Kartu Alat Peta (Khusus 4 Role Tipe 1) -->
-      <div class="s13-feature-card" id="toolFeatureCard" style="display: none;">
-        <div class="s13-horizontal-row">
-          <div class="s13-card-top">
-            <div class="s13-doc-icon">
-              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
-                <polyline points="17 8 12 3 7 8"/>
-                <line x1="12" y1="3" x2="12" y2="15"/>
-              </svg>
-            </div>
-            <div style="min-width: 0; flex: 1;">
-              <div class="s13-card-title">Import &amp; Kelola Peta</div>
-              <div class="s13-card-sub">Tambah peta dari My Maps, kelola data peta</div>
-            </div>
-          </div>
-
-          <a class="btn btn-primary" href="import-mymaps.html" style="width: auto; padding: 0.52rem 0.95rem; font-size: 0.81rem; flex-shrink: 0; text-decoration: none;">
-            <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M9 20l-5.447-2.724A1 1 0 0 1 3 16.382V5.618a1 1 0 0 1 1.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0 0 21 18.382V7.618a1 1 0 0 0-.553-.894L15 4m0 13V4m0 0L9 7"/></svg>
-            <span>Buka Alat Peta</span>
-          </a>
-        </div>
-      </div>
       </div>
 
-      <!-- BOTTOM DASHBOARD GRID -->
-      <div class="home-bottom-grid">
-        <div class="home-panel">
-          <div class="home-panel-head">
-            <div class="home-panel-title-group">
-              <h3 class="home-panel-title">Peta Sedang Dikerjakan</h3>
-              <span id="homeActiveBadge" class="home-count-pill">0</span>
-            </div>
-            <button type="button" class="btn-sm" id="homeGoTerritoriesBtn" style="font-size: 0.74rem; padding: 0.28rem 0.6rem;">Lihat Semua →</button>
+      <!-- Widget Cakupan Pengerjaan -->
+      <div class="home-panel">
+        <div>
+          <div class="home-coverage-head">
+            <h3 class="home-panel-title">Cakupan Pengerjaan</h3>
+            <span id="homeCoverageDetail" class="home-coverage-detail">0 / 0 peta</span>
           </div>
-          <div id="homeActiveList" class="home-active-list">
-            <div style="font-size: 0.8rem; color: var(--muted); padding: 0.4rem 0;">Memuat daftar peta aktif...</div>
+          <div class="home-coverage-bar-row">
+            <span id="homeCoveragePct" class="home-coverage-pct">0%</span>
+            <div class="home-coverage-track">
+              <div id="homeCoverageBar" class="home-coverage-fill"></div>
+            </div>
           </div>
         </div>
 
-        <div class="home-panel">
-          <div>
-            <div class="home-coverage-head">
-              <h3 class="home-panel-title">Cakupan Pengerjaan</h3>
-              <span id="homeCoverageDetail" class="home-coverage-detail">0 / 0 peta</span>
-            </div>
-            <div class="home-coverage-bar-row">
-              <span id="homeCoveragePct" class="home-coverage-pct">0%</span>
-              <div class="home-coverage-track">
-                <div id="homeCoverageBar" class="home-coverage-fill"></div>
-              </div>
-            </div>
+        <div class="home-stat-list">
+          <div class="home-stat-row">
+            <span id="homeStatThisYearLabel">Dikerjakan Tahun Ini</span>
+            <strong id="homeStatThisYearVal">0 peta</strong>
           </div>
-
-          <div class="home-stat-list">
-            <div class="home-stat-row">
-              <span id="homeStatThisYearLabel">Dikerjakan Tahun Ini</span>
-              <strong id="homeStatThisYearVal">0 peta</strong>
-            </div>
-            <div class="home-stat-row">
-              <span id="homeStatLastYearLabel">Dikerjakan Tahun Lalu</span>
-              <strong id="homeStatLastYearVal">0 peta</strong>
-            </div>
-            <div class="home-stat-row">
-              <span>Total Sepanjang Masa</span>
-              <strong id="homeStatAllTimeVal" style="color: var(--primary);">0 peta</strong>
-            </div>
+          <div class="home-stat-row">
+            <span id="homeStatLastYearLabel">Dikerjakan Tahun Lalu</span>
+            <strong id="homeStatLastYearVal">0 peta</strong>
           </div>
-
-          <div class="home-quick-actions">
-            <button type="button" class="btn-sm" id="homeQuickManageBtn">
-              <svg class="ico ico-sm" viewBox="0 0 24 24"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/><line x1="9" y1="3" x2="9" y2="18"/><line x1="15" y1="6" x2="15" y2="21"/></svg>
-              <span>Daftar Peta</span>
-            </button>
-            <button type="button" class="btn-sm" id="homeQuickMapBtn">
-              <svg class="ico ico-sm" viewBox="0 0 24 24"><circle cx="12" cy="10" r="3"/><path d="M12 21.7C17.3 17 20 13 20 10a8 8 0 1 0-16 0c0 3 2.7 7 8 11.7z"/></svg>
-              <span>Peta Sebaran</span>
-            </button>
+          <div class="home-stat-row">
+            <span>Total Sepanjang Masa</span>
+            <strong id="homeStatAllTimeVal" style="color: var(--primary);">0 peta</strong>
           </div>
         </div>
+
+        <div class="home-quick-actions">
+          <button type="button" class="btn-sm" id="homeQuickManageBtn">
+            <svg class="ico ico-sm" viewBox="0 0 24 24"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/><line x1="9" y1="3" x2="9" y2="18"/><line x1="15" y1="6" x2="15" y2="21"/></svg>
+            <span>Daftar Peta</span>
+          </button>
+          <button type="button" class="btn-sm" id="homeQuickMapBtn">
+            <svg class="ico ico-sm" viewBox="0 0 24 24"><circle cx="12" cy="10" r="3"/><path d="M12 21.7C17.3 17 20 13 20 10a8 8 0 1 0-16 0c0 3 2.7 7 8 11.7z"/></svg>
+            <span>Peta Sebaran</span>
+          </button>
+        </div>
       </div>
+   
     </section>
 
     <!-- HALAMAN 2: SPLIT-VIEW KELOLA PETA -->

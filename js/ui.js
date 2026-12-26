@@ -649,11 +649,6 @@ export function bindDelegatedLists({
     if (row && onEditMember) onEditMember(row.dataset.editEmail);
   });
 
-  document.getElementById("homeActiveList")?.addEventListener("click", (e) => {
-    const row = e.target.closest("[data-tid]");
-    if (row && onOpenHomeActive) onOpenHomeActive(row.dataset.tid);
-  });
-
   document.getElementById("kdlBreakdown")?.addEventListener("click", (e) => {
     const tag = e.target.closest("[data-kdl-tag]");
     if (tag && onOpenKdlFilter) {
