@@ -1,13 +1,9 @@
-// ============================================================
-// HALAMAN LUAR KOTA (section SPA #pageLuarKota di dashboard & desktop)
-// Satu event = satu tanggal: pilih event, lihat peta daerah & bagiannya,
-// titik parkir, titik PDL event itu, penugasan petugas bagian, dan Kirim WA.
-// Modul ini dipanggil dari js/app.js & js/desktop.js setelah login
-// (khusus pengguna Tipe 1), serta bisa memakai dataSource mock untuk preview.
-// ============================================================
+// Halaman Luar Kota (#pageLuarKota di dashboard & desktop).
+// Satu event = satu tanggal. Peta menampilkan daerah, bagian (bila fitur aktif),
+// titik kumpul, dan parkir. Daftar hanya nama; detail & kirim WA lewat popup peta.
 
 import { escapeHtml, withButtonLock } from "./core.js";
-import { showToast, showUndoToast, showConfirm, attachHolderAutocomplete } from "./ui.js";
+import { showToast, showUndoToast, attachHolderAutocomplete } from "./ui.js";
 import {
   LUAR_KOTA_LABEL,
   FEATURE_FLAG,
@@ -38,13 +34,12 @@ import {
   sortedEventBagian,
   inferDaerahIdForPolygon,
   polygonCentroid,
-  buildBagianWaMessage,
-  buildBagianWaUrl,
   buildBagianMymapsWaText,
   isBagianFeatureEnabled
 } from "./luar-kota-bagian-core.js";
 
-const SEND_ICON_SVG = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="22 2 15 22 11 13 2 9 22 2" fill="none"/><line x1="22" y1="2" x2="11" y2="13"/></svg>`;
+const SEND_ICON_SVG = `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>`;
+const CHEV_ICON_SVG = `<svg class="lk-acc-chev" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>`;
 const DEFAULT_CENTER = [-6.9, 109.2];
 const DEFAULT_ZOOM = 10;
 const LABEL_STORAGE_KEY = "terita_lk_bagian_labels";
@@ -61,18 +56,19 @@ export function createLuarKotaPage({ profile = null, user = null, dataSource = n
 
   let store = dataSource || null;
   let storeLoadingPromise = null;
-  async function ensureStore() {
-    if (store) return store;
+  function ensureStore() {
+    if (store) return Promise.resolve(store);
     if (!storeLoadingPromise) {
-      storeLoadingPromise = import("./luar-kota-data.js").then((mod) => {
-        if (!store) store = mod.createFirebaseLuarKotaDataSource({ getContext: () => ({ email: session.email, name: session.name }) });
-        return store;
-      }).catch((err) => { storeLoadingPromise = null; throw err; });
+      storeLoadingPromise = import("./luar-kota-data.js")
+        .then((mod) => {
+          if (!store) store = mod.createFirebaseLuarKotaDataSource({ getContext: () => ({ email: session.email, name: session.name }) });
+          return store;
+        })
+        .catch((err) => { storeLoadingPromise = null; throw err; });
     }
     return storeLoadingPromise;
   }
 
-  // === ELEMEN ===
   const lkSection = document.getElementById("pageLuarKota");
   const lkLoading = document.getElementById("lkLoading");
   const lkError = document.getElementById("lkError");
@@ -86,8 +82,8 @@ export function createLuarKotaPage({ profile = null, user = null, dataSource = n
   const lkEventSelect = document.getElementById("lkEventSelect");
   const lkEventBadge = document.getElementById("lkEventBadge");
   const lkList = document.getElementById("lkList");
+  const lkListHead = lkSection.querySelector(".lk-list-head");
   const lkMapEl = document.getElementById("lkMap");
-  const lkDaerahCount = document.getElementById("lkDaerahCount");
   const lkDetail = document.getElementById("lkDetail");
   const lkPrevBtn = document.getElementById("lkPrevBtn");
   const lkNextBtn = document.getElementById("lkNextBtn");
@@ -104,19 +100,17 @@ export function createLuarKotaPage({ profile = null, user = null, dataSource = n
   const waOptParkir = document.getElementById("waOptParkir");
   const waPickerSection = document.getElementById("waPickerSection");
   const waPickerHint = document.getElementById("waPickerHint");
-  const waPickerMapEl = document.getElementById("waPickerMap");
   const waPreview = document.getElementById("waPreview");
   const waCopyBtn = document.getElementById("waCopyBtn");
   const waSendBtn = document.getElementById("waSendBtn");
 
-  if (!lkContent || !lkList || !lkMapEl || !waModal) {
-    return { refresh() {}, destroy() {} };
+  if (!lkSection || !lkContent || !lkList || !lkMapEl || !waModal || !lkDetail) {
+    return { refresh() {}, pause() {}, destroy() {} };
   }
 
-  // === STATE ===
   let flagUnsub = null;
   let eventsUnsub = null;
-
+  let listening = false;
   let flagsKnown = false;
   let eventsKnown = false;
   let featureActive = false;
@@ -130,12 +124,13 @@ export function createLuarKotaPage({ profile = null, user = null, dataSource = n
   let selectedBagianId = null;
   let bagianList = [];
   let memberNames = [];
-  let memberNamesLoaded = false;
+  let memberNamesPromise = null;
   let lastDetailKey = "";
 
   let map = null;
   let layerGroup = null;
-  const recordLayers = new Map(); // id -> { poly, parkir:[{id, layer}], bagianIds: [] }
+  let draftLayer = null;
+  const recordLayers = new Map(); // daerahId -> { poly, parkir: [{ id, layer }] }
   const bagianLayers = new Map(); // bagianId -> { poly, colorHex }
   let visibleKey = "";
   let initialFitTimer = null;
@@ -144,25 +139,14 @@ export function createLuarKotaPage({ profile = null, user = null, dataSource = n
   let labelMode = "petugas";
   try { labelMode = localStorage.getItem(LABEL_STORAGE_KEY) === "off" ? "off" : "petugas"; } catch (_) {}
 
-  // Mode menggambar poligon bagian
   const draw = { active: false, daerahId: "", points: [] };
-  let draftLayer = null;
-
-  // State accordion khusus tampilan HP
-  let openAccSection = null; // "titik" | "parkir" | "penugasan" | null (default semua tertutup)
-  let inlineBagianId = null; // baris bagian yang sedang dibuka untuk isi petugas
-  let lastIsMobileView = isMobileViewport();
-
-  // Referensi DOM tambahan (dibuat sekali lewat ensureBagianDom)
-  let lkMapCol = null;
-  let lkListCol = null;
+  let pendingDraw = null;
   let lkDrawBar = null;
   let labelToggleBtn = null;
-  let bagianDomReady = false;
-  let bagianDomBound = false;
-  let immersiveObserver = null;
+  let openAccSection = null;
+  let inlineBagianId = null;
+  let lastIsMobileView = isMobileViewport();
 
-  // State modal Kirim WA
   const wa = {
     daerahIds: new Set(),
     includeDaerah: true,
@@ -176,9 +160,67 @@ export function createLuarKotaPage({ profile = null, user = null, dataSource = n
   let waMap = null;
   let waLayer = null;
 
-  // === UTIL ===
-  function toast(msg, type = "info") {
-    showToast(msg, type || "info");
+  const toast = (msg, type = "info", duration) => showToast(msg, type, duration);
+
+  function isMobileViewport() {
+    try { return window.matchMedia("(max-width: 1023px)").matches; }
+    catch (_) { return (window.innerWidth || 1024) < 1024; }
+  }
+
+  function isMobileMode() {
+    return bagianEnabled && isMobileViewport();
+  }
+
+  function currentEvent() {
+    return events.find((ev) => ev.date === selectedDate) || null;
+  }
+
+  function eventRecords() {
+    const ev = currentEvent();
+    return ev ? [...ev.daerah].sort((a, b) => String(a.nama || "").localeCompare(String(b.nama || ""), "id", { sensitivity: "base" })) : [];
+  }
+
+  function eventPdl() {
+    return currentEvent()?.pdl || null;
+  }
+
+  function rawEventFor(date) {
+    return rawEvents && rawEvents[date] && typeof rawEvents[date] === "object" ? rawEvents[date] : null;
+  }
+
+  function findBagian(bid) {
+    return bagianList.find((b) => b.id === bid) || null;
+  }
+
+  function parentDaerahOf(b) {
+    return bagianParentDaerah(b, eventRecords());
+  }
+
+  function bagianColorFor(b) {
+    const order = sortedEventBagian(bagianList, eventRecords());
+    const pos = order.findIndex((x) => x.id === b.id);
+    return bagianColorHex(b, pos < 0 ? 0 : pos);
+  }
+
+  function getPetugasSuggestions() {
+    const set = new Set();
+    const add = (v) => { const s = String(v || "").trim(); if (s.length >= 2) set.add(s); };
+    memberNames.forEach(add);
+    bagianList.forEach((b) => add(b.petugas));
+    return Array.from(set).sort((a, b) => a.localeCompare(b, "id", { sensitivity: "base" }));
+  }
+
+  function ensureMemberNames() {
+    if (memberNamesPromise || !store || typeof store.fetchMemberNames !== "function") return;
+    memberNamesPromise = Promise.resolve(store.fetchMemberNames())
+      .then((names) => {
+        if (Array.isArray(names) && names.length) {
+          memberNames = names;
+          const input = document.getElementById("lkBagianPetugasInput");
+          if (input && document.activeElement === input) input.dispatchEvent(new Event("input", { bubbles: true }));
+        }
+      })
+      .catch(() => {});
   }
 
   async function copyText(text) {
@@ -189,7 +231,7 @@ export function createLuarKotaPage({ profile = null, user = null, dataSource = n
         await navigator.clipboard.writeText(value);
         return true;
       }
-    } catch (_) { /* fallback di bawah */ }
+    } catch (_) { /* fallback */ }
     try {
       const ta = document.createElement("textarea");
       ta.value = value;
@@ -207,116 +249,44 @@ export function createLuarKotaPage({ profile = null, user = null, dataSource = n
     }
   }
 
-  function sortRecords(a, b) {
-    return String(a.nama || "").localeCompare(String(b.nama || ""), "id", { sensitivity: "base" });
-  }
-
-  function currentEvent() {
-    return events.find((ev) => ev.date === selectedDate) || null;
-  }
-
-  function eventRecords() {
-    const ev = currentEvent();
-    return ev ? [...ev.daerah].sort(sortRecords) : [];
-  }
-
-  function eventPdl() {
-    const ev = currentEvent();
-    return ev ? ev.pdl : null;
-  }
-
-  function rawEventFor(date) {
-    return rawEvents && rawEvents[date] && typeof rawEvents[date] === "object" ? rawEvents[date] : null;
-  }
-
-  function bagianCountForDate(date) {
-    const raw = rawEventFor(date);
-    return normalizeBagianMap(raw?.bagian).length;
-  }
-
-  function parentDaerahOf(bagian) {
-    return bagianParentDaerah(bagian, eventRecords());
-  }
-
-  function bagianIndexInEvent(bagianId) {
-    return sortedEventBagian(bagianList, eventRecords()).findIndex((b) => b.id === bagianId);
-  }
-
-  function findBagian(bid) {
-    return bagianList.find((b) => b.id === bid) || null;
-  }
-
-  function findDaerah(did) {
-    return eventRecords().find((r) => r.id === did) || null;
-  }
-
-  function bagianColorFor(bagian, idxInEvent = -1) {
-    const order = sortedEventBagian(bagianList, eventRecords());
-    const pos = idxInEvent >= 0 ? idxInEvent : order.findIndex((b) => b.id === bagian.id);
-    return bagianColorHex(bagian, pos < 0 ? 0 : pos);
-  }
-
-  function getPetugasSuggestions() {
-    const map = new Map();
-    const add = (v) => {
-      const s = String(v || "").trim();
-      if (s.length < 2) return;
-      const k = s.toLowerCase();
-      if (!map.has(k)) map.set(k, s);
-    };
-    memberNames.forEach(add);
-    bagianList.forEach((b) => add(b.petugas));
-    return Array.from(map.values()).sort((a, b) => a.localeCompare(b, "id", { sensitivity: "base" }));
-  }
-
-  function friendlyWriteError(err, contextLabel = "penugasan") {
+  function friendlyWriteError(err, contextLabel = "perubahan") {
     const code = String(err?.code || err?.message || "");
-    if (/permission|PERMISSION_DENIED|denied/i.test(code)) {
-      toast(`Izin ${contextLabel} ditolak oleh aturan database. Publish database.rules.json terbaru (blok bagian) di Firebase Console.`, "error", 6500);
+    if (/permission|denied/i.test(code)) {
+      toast("Kamu tidak punya izin untuk mengubah data ini.", "error");
     } else {
-      toast(`Gagal menyimpan ${contextLabel}: ${err?.message || "coba lagi"}`, "error", 5000);
+      toast(`Gagal menyimpan ${contextLabel}. Coba lagi.`, "error");
     }
   }
 
-  // === DOM TAMBAHAN BAGIAN & MODE PETA TETAP ===
+  // === DOM TAMBAHAN (toolbar gambar & tombol label) ===
   function ensureBagianDom() {
-    if (!bagianEnabled) return;
-    if (bagianDomReady) return;
-    bagianDomReady = true;
-    if (lkSection) lkSection.classList.add("bagian-ui");
-
-    const mapNav = lkSection.querySelector(".lk-map-nav");
-    lkMapCol = lkSection.querySelector(".lk-map-col");
-    lkListCol = lkSection.querySelector(".lk-list-col");
-
-    // Toolbar mode menggambar poligon
+    if (bagianEnabled) lkSection.classList.add("bagian-ui");
+    if (!bagianEnabled || lkDrawBar) return;
+    const mapStage = lkSection.querySelector(".lk-map-stage");
     lkDrawBar = document.createElement("div");
     lkDrawBar.className = "pl-toolbar lk-draw-bar";
     lkDrawBar.id = "lkDrawBar";
+    lkDrawBar.style.display = "none";
     lkDrawBar.innerHTML = `
       <div class="pl-row">
-        <span class="pl-hint" id="lkDrawHint">Ketuk peta untuk menaruh titik bidang</span>
+        <span class="pl-hint" id="lkDrawHint">Ketuk peta untuk menaruh titik</span>
         <span class="pl-count-badge" id="lkDrawCount">0 titik</span>
       </div>
       <div class="pl-row">
         <div class="pl-btn-group">
-          <button type="button" class="pl-btn" id="lkDrawUndoBtn">Batal titik</button>
-          <button type="button" class="pl-btn is-primary" id="lkDrawFinishBtn">Tutup bidang</button>
+          <button type="button" class="pl-btn" id="lkDrawUndoBtn">Urungkan</button>
+          <button type="button" class="pl-btn is-primary" id="lkDrawFinishBtn">Simpan bidang</button>
         </div>
         <button type="button" class="pl-btn is-danger" id="lkDrawCancelBtn">Batal</button>
-      </div>
-    `;
-    const mapStage = lkSection.querySelector(".lk-map-stage");
-    if (mapStage && mapStage.parentElement === lkMapCol) {
-      mapStage.insertAdjacentElement("beforebegin", lkDrawBar);
-    }
+      </div>`;
+    if (mapStage) mapStage.insertAdjacentElement("beforebegin", lkDrawBar);
 
-    // Tombol toggle label petugas di sudut peta
     labelToggleBtn = document.createElement("button");
     labelToggleBtn.type = "button";
     labelToggleBtn.className = "map-layer-btn lk-bagian-label-btn";
     labelToggleBtn.id = "lkBagianLabelBtn";
-    labelToggleBtn.textContent = "Label: Nama";
+    labelToggleBtn.title = "Tampilkan nama petugas di peta";
+    labelToggleBtn.setAttribute("aria-label", "Tampilkan nama petugas di peta");
     labelToggleBtn.addEventListener("click", (e) => {
       e.stopPropagation();
       labelMode = labelMode === "petugas" ? "off" : "petugas";
@@ -327,37 +297,20 @@ export function createLuarKotaPage({ profile = null, user = null, dataSource = n
     mapStage?.appendChild(labelToggleBtn);
     syncLabelToggleBtn();
 
-    // Pengamat status halaman agar body berubah ke layout peta-tetap hanya saat Luar Kota tampil
-    const syncImmersive = () => {
-      const visible = Boolean(lkSection && lkSection.style.display !== "none" && !lkContent.classList.contains("hidden"));
-      document.body.classList.toggle("lk-bagian-screen", visible);
-      if (visible) {
-        requestAnimationFrame(() => {
-          measureLayoutVars();
-          if (map) map.invalidateSize();
-        });
-      }
-    };
-    if (typeof MutationObserver !== "undefined" && lkSection) {
-      immersiveObserver = new MutationObserver(syncImmersive);
-      immersiveObserver.observe(lkSection, { attributes: true, attributeFilter: ["style", "class"] });
-      immersiveObserver.observe(lkContent, { attributes: true, attributeFilter: ["class"] });
-    }
-    const legendPdl = lkSection.querySelector(".lk-map-legend i.lk-lg-pdl")?.parentElement;
-    if (legendPdl) legendPdl.innerHTML = '<i class="lk-lg-pdl"></i>Titik Kumpul';
-
     window.addEventListener("resize", onWindowResize);
-    syncImmersive();
+    syncBodyMode();
   }
 
-  function isMobileViewport() {
-    try { return window.matchMedia("(max-width: 1023px)").matches; }
-    catch (_) { return (window.innerWidth || 1024) < 1024; }
+  function syncBodyMode() {
+    const visible = bagianEnabled
+      && lkSection.style.display !== "none"
+      && !lkContent.classList.contains("hidden");
+    document.body.classList.toggle("lk-bagian-screen", visible);
   }
 
   function measureLayoutVars() {
     const isRendered = (el) => Boolean(el && getComputedStyle(el).display !== "none" && el.getBoundingClientRect().height > 0);
-    const topNav = document.getElementById("appTopNav") || document.querySelector(".top-nav");
+    const topNav = document.getElementById("appNavbar") || document.getElementById("appTopNav") || document.querySelector(".top-nav");
     const topH = isRendered(topNav) ? topNav.getBoundingClientRect().height : 0;
     const bottomNav = document.getElementById("appBottomNav") || document.querySelector(".bottom-nav");
     let bottomReserve = 14;
@@ -372,9 +325,8 @@ export function createLuarKotaPage({ profile = null, user = null, dataSource = n
   function onWindowResize() {
     if (!document.body.classList.contains("lk-bagian-screen")) return;
     measureLayoutVars();
-    const nowMobile = isMobileViewport();
-    if (nowMobile !== lastIsMobileView) {
-      lastIsMobileView = nowMobile;
+    if (isMobileMode() !== lastIsMobileView) {
+      lastIsMobileView = isMobileMode();
       renderDetail();
     }
     if (map) map.invalidateSize();
@@ -382,18 +334,57 @@ export function createLuarKotaPage({ profile = null, user = null, dataSource = n
 
   function syncLabelToggleBtn() {
     if (!labelToggleBtn) return;
-    labelToggleBtn.textContent = labelMode === "petugas" ? "Label: Nama" : "Label: Mati";
-    labelToggleBtn.classList.toggle("is-off", labelMode !== "petugas");
+    const on = labelMode === "petugas";
+    labelToggleBtn.textContent = "Label";
+    labelToggleBtn.classList.toggle("is-off", !on);
+    labelToggleBtn.setAttribute("aria-pressed", String(on));
   }
 
-  function bagianCountOfDaerah(daerahId) {
-    return bagianList.filter((b) => parentDaerahOf(b)?.id === daerahId).length;
+  // === DATA & LISTENER ===
+  function startListening() {
+    if (listening || !store) return;
+    listening = true;
+
+    flagUnsub = store.subscribeFlags(
+      (flags) => {
+        featureActive = Boolean(flags && typeof flags === "object" && flags[FEATURE_FLAG]);
+        flagReadError = false;
+        flagsKnown = true;
+        onDataChanged();
+      },
+      () => {
+        featureActive = false;
+        flagReadError = true;
+        flagsKnown = true;
+        onDataChanged();
+      }
+    );
+
+    eventsUnsub = store.subscribeEvents(
+      (raw) => {
+        rawEvents = raw && typeof raw === "object" ? raw : {};
+        events = normalizeEvents(rawEvents);
+        eventsError = "";
+        eventsKnown = true;
+        onDataChanged();
+      },
+      (err) => {
+        console.warn("Luar Kota events read failed:", err);
+        eventsError = "read_error";
+        eventsKnown = true;
+        onDataChanged();
+      }
+    );
   }
 
-  // === DATA ===
-  function resetSubscriptions() {
+  function stopListening() {
+    listening = false;
     if (flagUnsub) { flagUnsub(); flagUnsub = null; }
     if (eventsUnsub) { eventsUnsub(); eventsUnsub = null; }
+  }
+
+  function clearLocalState() {
+    stopListening();
     flagsKnown = false;
     eventsKnown = false;
     featureActive = false;
@@ -418,54 +409,12 @@ export function createLuarKotaPage({ profile = null, user = null, dataSource = n
     if (waLayer) waLayer.clearLayers();
   }
 
-  function subscribeData() {
-    resetSubscriptions();
-    if (!memberNamesLoaded && typeof store.fetchMemberNames === "function") {
-      memberNamesLoaded = true;
-      Promise.resolve(store.fetchMemberNames())
-        .then((names) => {
-          if (Array.isArray(names)) memberNames = names;
-        })
-        .catch(() => {});
-    }
-
-    flagUnsub = store.subscribeFlags(
-      (flags) => {
-        const obj = flags && typeof flags === "object" ? flags : {};
-        featureActive = Boolean(obj[FEATURE_FLAG]);
-        flagReadError = false;
-        flagsKnown = true;
-        onDataChanged();
-      },
-      () => {
-        featureActive = false;
-        flagReadError = true;
-        flagsKnown = true;
-        onDataChanged();
-      }
-    );
-
-    eventsUnsub = store.subscribeEvents(
-      (raw) => {
-        rawEvents = raw && typeof raw === "object" ? raw : {};
-        events = normalizeEvents(rawEvents);
-        eventsError = "";
-        eventsKnown = true;
-        onDataChanged();
-      },
-      (err) => {
-        eventsError = err?.message || "Tidak bisa membaca data";
-        eventsKnown = true;
-        onDataChanged();
-      }
-    );
-  }
-
   function showPanel(name) {
     lkLoading.classList.toggle("hidden", name !== "loading");
     lkError.classList.toggle("hidden", name !== "error");
     lkOff.classList.toggle("hidden", name !== "off");
     lkContent.classList.toggle("hidden", name !== "content");
+    syncBodyMode();
   }
 
   function onDataChanged() {
@@ -477,32 +426,26 @@ export function createLuarKotaPage({ profile = null, user = null, dataSource = n
     if (!featureActive) {
       closeWaModal();
       if (draw.active) cancelDraw(false);
-      const editor = Boolean(session.isEditor);
-      lkOffTitle.textContent = flagReadError
-        ? "Fitur tidak bisa diperiksa"
-        : `Fitur ${LUAR_KOTA_LABEL} belum diaktifkan`;
+      lkOffTitle.textContent = flagReadError ? `Fitur ${LUAR_KOTA_LABEL} belum bisa diperiksa` : `Fitur ${LUAR_KOTA_LABEL} belum diaktifkan`;
       lkOffText.textContent = flagReadError
-        ? "Saklar fitur di database belum bisa dibaca. Pastikan aturan database (database.rules.json) sudah dipublikasikan, lalu muat ulang halaman."
-        : (editor
-            ? `Fitur ${LUAR_KOTA_LABEL} sedang dimatikan. Aktifkan lewat halaman Kelola ${LUAR_KOTA_LABEL} supaya halaman ini bisa dibuka.`
-            : `Fitur ${LUAR_KOTA_LABEL} sedang dimatikan oleh pengurus daerah. Hubungi Hamba Daerah untuk mengaktifkannya.`);
-      lkOffManageBtn.classList.toggle("hidden", !editor);
+        ? "Pengaturan fitur tidak bisa dibaca. Periksa koneksi lalu muat ulang halaman."
+        : (session.isEditor
+          ? `Fitur ini sedang dimatikan. Aktifkan di halaman Kelola ${LUAR_KOTA_LABEL}.`
+          : `Fitur ini sedang dimatikan oleh pengurus daerah.`);
+      lkOffManageBtn.classList.toggle("hidden", !session.isEditor);
       showPanel("off");
       return;
     }
 
     if (eventsError) {
       closeWaModal();
-      lkErrorText.textContent = `Data ${LUAR_KOTA_LABEL} tidak bisa dibaca (${eventsError}). Periksa koneksi internet lalu coba lagi.`;
+      lkErrorText.textContent = "Data tidak bisa dibaca. Periksa koneksi internet lalu coba lagi.";
       showPanel("error");
       return;
     }
 
     showPanel("content");
-
-    if (!selectedDate || !currentEvent()) {
-      selectedDate = pickEventDate(events.map((ev) => ev.date));
-    }
+    if (!selectedDate || !currentEvent()) selectedDate = pickEventDate(events.map((ev) => ev.date));
 
     const rawEv = rawEventFor(selectedDate);
     bagianList = bagianEnabled ? normalizeBagianMap(rawEv?.bagian) : [];
@@ -511,22 +454,24 @@ export function createLuarKotaPage({ profile = null, user = null, dataSource = n
     if (selectedBagianId && !bagianList.some((b) => b.id === selectedBagianId)) selectedBagianId = null;
     if (inlineBagianId && !bagianList.some((b) => b.id === inlineBagianId)) inlineBagianId = null;
 
+    measureLayoutVars();
     renderEventBar();
     renderList();
     renderMap();
     renderNav();
     renderDetail();
     renderDrawToolbar();
-    requestAnimationFrame(() => {
-      if (map && !lkContent.classList.contains("hidden")) map.invalidateSize();
-    });
+    if (map) {
+      requestAnimationFrame(() => {
+        if (map && !lkContent.classList.contains("hidden")) map.invalidateSize();
+      });
+    }
     if (waOpen) refreshWaModal();
+    tryStartPendingDraw();
   }
 
   function renderEventBar() {
     const today = todayKey();
-    const visible = eventRecords();
-    if (lkDaerahCount) lkDaerahCount.textContent = String(visible.length);
     if (!lkEventSelect) return;
     if (events.length === 0) {
       lkEventSelect.innerHTML = `<option value="">Belum ada event</option>`;
@@ -544,13 +489,13 @@ export function createLuarKotaPage({ profile = null, user = null, dataSource = n
         lkEventBadge.className = "lk-pill hidden";
       } else {
         const past = isPastDateKey(selectedDate, today);
-        lkEventBadge.textContent = past ? "Sudah lewat" : (selectedDate === today ? "Hari ini" : "Akan datang");
+        lkEventBadge.textContent = past ? "Lewat" : (selectedDate === today ? "Hari ini" : "Akan datang");
         lkEventBadge.className = "lk-pill " + (past ? "lk-pill-riwayat" : "lk-pill-aktif");
       }
     }
   }
 
-  // === PETA UTAMA ===
+  // === PETA ===
   function initMap() {
     if (map) return;
     map = L.map("lkMap", { zoomControl: true, zoomSnap: 0.25, zoomDelta: 0.5 }).setView(DEFAULT_CENTER, DEFAULT_ZOOM);
@@ -595,6 +540,29 @@ export function createLuarKotaPage({ profile = null, user = null, dataSource = n
     return msg ? buildWhatsAppUrl(msg) : "";
   }
 
+  function waActionHtml(waUrl, label) {
+    return waUrl
+      ? `<a class="lk-pop-btn lk-pop-btn-wa lk-pop-icon" href="${escapeHtml(waUrl)}" target="_blank" rel="noopener" title="Kirim WA" aria-label="Kirim WA ${escapeHtml(label)}">${SEND_ICON_SVG}</a>`
+      : "";
+  }
+
+  function pointPopupHtml({ kind, nama, lat, lng, daerahNama = "" }) {
+    const label = kind === "pdl" ? "Titik Kumpul" : "Parkir";
+    const pointUrl = googleMapsPointUrl(lat, lng);
+    const routeUrl = googleMapsDirectionsUrl(lat, lng);
+    const waUrl = pointWaUrl(kind, nama, lat, lng, kind === "parkir" ? daerahNama : "");
+    return `<div class="lk-pop">
+      <div class="lk-pop-kind lk-pop-kind-${kind}">${label}</div>
+      <a class="lk-pop-title lk-pop-title-link" href="${escapeHtml(pointUrl)}" target="_blank" rel="noopener">${escapeHtml(nama)}</a>
+      <div class="lk-pop-coord">${escapeHtml(formatCoord(lat, lng))}</div>
+      <div class="lk-pop-actions">
+        <button type="button" class="lk-pop-btn" data-lk-copy="${escapeHtml(pointUrl)}">Salin link</button>
+        <a class="lk-pop-btn lk-pop-btn-primary" href="${escapeHtml(routeUrl)}" target="_blank" rel="noopener">Rute</a>
+        ${waActionHtml(waUrl, nama)}
+      </div>
+    </div>`;
+  }
+
   function daerahWaUrl(rec) {
     const msg = buildWhatsAppMessage({
       entries: [{ nama: rec.nama, mymaps_url: rec.mymaps_url, koordinat: rec.koordinat, parkir: [], pdl: null }],
@@ -603,39 +571,78 @@ export function createLuarKotaPage({ profile = null, user = null, dataSource = n
     return msg ? buildWhatsAppUrl(msg) : "";
   }
 
-  function pointPopupHtml({ kind, nama, lat, lng, daerahNama = "" }) {
-    const label = kind === "pdl" ? "PDL" : "Parkir";
-    const pointUrl = googleMapsPointUrl(lat, lng);
-    const routeUrl = googleMapsDirectionsUrl(lat, lng);
-    const waUrl = pointWaUrl(kind, nama, lat, lng, kind === "parkir" ? daerahNama : "");
-    return `<div class="lk-pop">
-    <div class="lk-pop-kind lk-pop-kind-${kind}">${label}</div>
-    <a class="lk-pop-title lk-pop-title-link" href="${escapeHtml(pointUrl)}" target="_blank" rel="noopener">${escapeHtml(nama)}</a>
-    <div class="lk-pop-coord">${escapeHtml(formatCoord(lat, lng))}</div>
-    <div class="lk-pop-actions">
-      <button type="button" class="lk-pop-btn" data-lk-copy="${escapeHtml(pointUrl)}">Salin link</button>
-      <a class="lk-pop-btn lk-pop-btn-primary" href="${escapeHtml(routeUrl)}" target="_blank" rel="noopener">Rute</a>
-      ${waUrl ? `<a class="lk-pop-btn lk-pop-btn-wa lk-pop-icon" href="${escapeHtml(waUrl)}" target="_blank" rel="noopener" title="Kirim WA" aria-label="Kirim WA ${escapeHtml(nama)}">${SEND_ICON_SVG}</a>` : ""}
-    </div>
-  </div>`;
-  }
-
   function polygonPopupHtml(rec) {
     const center = centroidOfPolygon(rec.koordinat);
-    const link = normalizeMymapsUrl(rec.mymaps_url) || (center ? googleMapsPointUrl(center.lat, center.lng) : "");
     const mymapsUrl = normalizeMymapsUrl(rec.mymaps_url);
+    const link = mymapsUrl || (center ? googleMapsPointUrl(center.lat, center.lng) : "");
     const route = center ? googleMapsDirectionsUrl(center.lat, center.lng) : "";
-    const waUrl = daerahWaUrl(rec);
     return `<div class="lk-pop">
-    <div class="lk-pop-kind lk-pop-kind-daerah">Daerah</div>
-    ${link ? `<a class="lk-pop-title lk-pop-title-link" href="${escapeHtml(mymapsUrl || link)}" target="_blank" rel="noopener">${escapeHtml(rec.nama)}</a>` : `<div class="lk-pop-title">${escapeHtml(rec.nama)}</div>`}
-    <div class="lk-pop-coord">${center ? escapeHtml(formatCoord(center.lat, center.lng)) : "Tanpa koordinat"}</div>
-    <div class="lk-pop-actions">
-      ${link ? `<button type="button" class="lk-pop-btn" data-lk-copy="${escapeHtml(link)}">Salin link</button>` : ""}
-      ${route ? `<a class="lk-pop-btn lk-pop-btn-primary" href="${escapeHtml(route)}" target="_blank" rel="noopener">Rute</a>` : ""}
-      ${waUrl ? `<a class="lk-pop-btn lk-pop-btn-wa lk-pop-icon" href="${escapeHtml(waUrl)}" target="_blank" rel="noopener" title="Kirim WA" aria-label="Kirim WA ${escapeHtml(rec.nama)}">${SEND_ICON_SVG}</a>` : ""}
-    </div>
-  </div>`;
+      <div class="lk-pop-kind lk-pop-kind-daerah">Daerah</div>
+      ${link ? `<a class="lk-pop-title lk-pop-title-link" href="${escapeHtml(link)}" target="_blank" rel="noopener">${escapeHtml(rec.nama)}</a>` : `<div class="lk-pop-title">${escapeHtml(rec.nama)}</div>`}
+      <div class="lk-pop-coord">${center ? escapeHtml(formatCoord(center.lat, center.lng)) : "Tanpa koordinat"}</div>
+      <div class="lk-pop-actions">
+        ${link ? `<button type="button" class="lk-pop-btn" data-lk-copy="${escapeHtml(link)}">Salin link</button>` : ""}
+        ${route ? `<a class="lk-pop-btn lk-pop-btn-primary" href="${escapeHtml(route)}" target="_blank" rel="noopener">Rute</a>` : ""}
+        ${waActionHtml(daerahWaUrl(rec), rec.nama)}
+      </div>
+    </div>`;
+  }
+
+  function bagianPopupHtml(b) {
+    const parent = parentDaerahOf(b);
+    const c = polygonCentroid(b.koordinat);
+    const title = b.petugas || "Belum ditugaskan";
+    const mymapsUrl = normalizeMymapsUrl(b.mymaps_url);
+    const pointUrl = c ? googleMapsPointUrl(c.lat, c.lng) : "";
+    const routeUrl = c ? googleMapsDirectionsUrl(c.lat, c.lng) : "";
+    const link = mymapsUrl || pointUrl;
+    const waUrl = buildWhatsAppUrl(buildBagianMymapsWaText(b, parent));
+    return `<div class="lk-pop">
+      <div class="lk-pop-kind lk-pop-kind-bagian">${escapeHtml(parent ? parent.nama : "Bagian")}</div>
+      ${mymapsUrl ? `<a class="lk-pop-title lk-pop-title-link" href="${escapeHtml(mymapsUrl)}" target="_blank" rel="noopener">${escapeHtml(title)}</a>` : `<div class="lk-pop-title">${escapeHtml(title)}</div>`}
+      <div class="lk-pop-actions">
+        ${link ? `<button type="button" class="lk-pop-btn" data-lk-copy="${escapeHtml(link)}">Salin link</button>` : ""}
+        ${routeUrl ? `<a class="lk-pop-btn lk-pop-btn-primary" href="${escapeHtml(routeUrl)}" target="_blank" rel="noopener">Rute</a>` : ""}
+        ${waActionHtml(waUrl, title)}
+      </div>
+    </div>`;
+  }
+
+  function bagianChipIcon(b, colorHex) {
+    return L.divIcon({
+      className: "lk-bagian-chip-anchor",
+      iconSize: [0, 0],
+      iconAnchor: [0, 0],
+      html: `<div class="lk-bagian-chip" style="border-color:${colorHex};"><span class="lk-chip-dot" style="background:${colorHex};"></span><span class="lk-chip-text">${escapeHtml(b.petugas)}</span></div>`
+    });
+  }
+
+  function bagianPolyStyle(b, colorHex, selected) {
+    if (selected) {
+      return {
+        color: document.documentElement.getAttribute("data-theme") === "dark" ? "#f8fafc" : "#0f172a",
+        weight: 3.5,
+        fillColor: b.petugas ? colorHex : BAGIAN_UNASSIGNED_COLOR,
+        fillOpacity: 0.48,
+        dashArray: b.petugas ? null : "6, 4"
+      };
+    }
+    if (!b.petugas) {
+      return { color: BAGIAN_UNASSIGNED_COLOR, weight: 2, fillColor: "#f97316", fillOpacity: 0.12, dashArray: "5, 4" };
+    }
+    return { color: colorHex, weight: 2, fillColor: colorHex, fillOpacity: 0.32, dashArray: null };
+  }
+
+  function daerahPolyStyle(daerahId, bCount) {
+    const isSelected = daerahId === selectedId && !selectedBagianId;
+    const hasChildren = bCount > 0;
+    return {
+      color: isSelected ? "#1d4ed8" : (hasChildren ? "#64748b" : LUAR_KOTA_COLORS.daerah),
+      weight: isSelected ? 3 : (hasChildren ? 1.6 : 2.4),
+      fillColor: LUAR_KOTA_COLORS.daerah,
+      fillOpacity: isSelected ? 0.14 : (hasChildren ? 0.05 : LUAR_KOTA_COLORS.daerahFill),
+      dashArray: hasChildren ? "4, 4" : null
+    };
   }
 
   function renderMap() {
@@ -649,16 +656,15 @@ export function createLuarKotaPage({ profile = null, user = null, dataSource = n
 
     const visible = eventRecords();
     const pdl = eventPdl();
+    const showLabels = labelMode === "petugas" && !draw.active;
 
-    // 1) Poligon daerah induk (di bawah poligon bagian)
     visible.forEach((rec) => {
-      const entry = { poly: null, parkir: [], bCount: 0 };
-      const bCount = bagianCountOfDaerah(rec.id);
-      entry.bCount = bCount;
-
+      const bCount = bagianEnabled ? bagianList.filter((b) => parentDaerahOf(b)?.id === rec.id).length : 0;
+      const entry = { poly: null, parkir: [] };
       if (rec.koordinat.length >= 3) {
         const poly = L.polygon(rec.koordinat, daerahPolyStyle(rec.id, bCount), { interactive: !draw.active });
-        if (bCount === 0 && labelMode === "petugas" && !draw.active) {
+        poly.bindPopup(polygonPopupHtml(rec), { maxWidth: 270 });
+        if (bCount === 0 && showLabels) {
           poly.bindTooltip(escapeHtml(rec.nama), {
             permanent: true,
             direction: "center",
@@ -667,7 +673,6 @@ export function createLuarKotaPage({ profile = null, user = null, dataSource = n
             interactive: false
           });
         }
-        if (bCount === 0 && !draw.active) poly.bindPopup(polygonPopupHtml(rec), { maxWidth: 260 });
         poly.on("click", (e) => {
           if (draw.active) return;
           if (e) L.DomEvent.stopPropagation(e);
@@ -676,57 +681,54 @@ export function createLuarKotaPage({ profile = null, user = null, dataSource = n
         poly.addTo(layerGroup);
         entry.poly = poly;
       }
-
       rec.parkir.forEach((p) => {
-        const marker = L.marker([p.lat, p.lng], {
-          icon: pointIcon("parkir"),
-          keyboard: false
-        });
+        const marker = L.marker([p.lat, p.lng], { icon: pointIcon("parkir"), keyboard: false });
         marker.bindPopup(pointPopupHtml({ kind: "parkir", nama: p.nama, lat: p.lat, lng: p.lng, daerahNama: rec.nama }), { maxWidth: 270 });
         marker.addTo(layerGroup);
         entry.parkir.push({ id: p.id, layer: marker });
       });
-
       recordLayers.set(rec.id, entry);
     });
 
-    // 2) Poligon bagian di atas daerah induk (dengan label nama petugas)
-    const orderedBagian = sortedEventBagian(bagianList, visible);
-    orderedBagian.forEach((b, idx) => {
-      if (!b.koordinat || b.koordinat.length < 3) return;
-      const colorHex = bagianColorFor(b, idx);
-      const poly = L.polygon(b.koordinat, bagianPolyStyle(b, colorHex, b.id === selectedBagianId), { interactive: !draw.active });
-      if (labelMode === "petugas" && !draw.active) {
-        const c = polygonCentroid(b.koordinat) || L.latLngBounds(b.koordinat).getCenter();
-        L.marker([c.lat, c.lng], {
-          icon: bagianChipIcon(b, colorHex),
-          interactive: false,
-          keyboard: false,
-          pane: "lkBagianLabel"
-        }).addTo(layerGroup);
-      }
-      poly.on("click", (e) => {
-        if (draw.active) return;
-        L.DomEvent.stopPropagation(e);
-        selectBagian(b.id, { focus: false });
+    if (bagianEnabled) {
+      const orderedBagian = sortedEventBagian(bagianList, visible);
+      orderedBagian.forEach((b) => {
+        if (!b.koordinat || b.koordinat.length < 3) return;
+        const colorHex = bagianColorFor(b);
+        const poly = L.polygon(b.koordinat, bagianPolyStyle(b, colorHex, b.id === selectedBagianId), { interactive: !draw.active });
+        poly.bindPopup(bagianPopupHtml(b), { maxWidth: 280 });
+        poly.on("click", (e) => {
+          if (draw.active) return;
+          L.DomEvent.stopPropagation(e);
+          selectBagian(b.id, { focus: false });
+        });
+        poly.addTo(layerGroup);
+        bagianLayers.set(b.id, { poly, colorHex });
+        if (b.petugas && showLabels) {
+          const c = polygonCentroid(b.koordinat) || L.latLngBounds(b.koordinat).getCenter();
+          L.marker([c.lat, c.lng], {
+            icon: bagianChipIcon(b, colorHex),
+            interactive: false,
+            keyboard: false,
+            pane: "lkBagianLabel"
+          }).addTo(layerGroup);
+        }
       });
-      poly.addTo(layerGroup);
-      bagianLayers.set(b.id, { poly, colorHex });
-    });
+    }
 
     if (pdl) {
-      const marker = L.marker([pdl.lat, pdl.lng], {
-        icon: pointIcon("pdl"),
-        keyboard: false,
-        zIndexOffset: 400
-      });
+      const marker = L.marker([pdl.lat, pdl.lng], { icon: pointIcon("pdl"), keyboard: false, zIndexOffset: 400 });
       marker.bindPopup(pointPopupHtml({ kind: "pdl", nama: pdl.nama, lat: pdl.lat, lng: pdl.lng }), { maxWidth: 270 });
       marker.addTo(layerGroup);
       pdlMarker = marker;
     }
 
-    const bagianIdsKey = orderedBagian.map((b) => b.id).join(",");
-    const key = selectedDate + "|" + visible.map((r) => r.id).join("|") + "|" + bagianIdsKey + "|" + (pdl ? "pdl" : "");
+    const key = [
+      selectedDate,
+      visible.map((r) => r.id).join(","),
+      bagianList.length,
+      pdl ? "pdl" : ""
+    ].join("|");
     if (key !== visibleKey) {
       visibleKey = key;
       fitAllBounds(false);
@@ -744,65 +746,11 @@ export function createLuarKotaPage({ profile = null, user = null, dataSource = n
     updateSelectionStyles();
   }
 
-  function isDarkTheme() {
-    return document.documentElement.getAttribute("data-theme") === "dark";
-  }
-
-  function daerahPolyStyle(daerahId, bCount = 0) {
-    const isSelected = daerahId === selectedId && !selectedBagianId;
-    const hasChildren = bCount > 0;
-    return {
-      color: isSelected ? "#1d4ed8" : (hasChildren ? "#475569" : LUAR_KOTA_COLORS.daerah),
-      weight: isSelected ? 3.5 : (hasChildren ? 1.8 : 2.5),
-      fillColor: LUAR_KOTA_COLORS.daerah,
-      fillOpacity: isSelected ? 0.16 : (hasChildren ? 0.06 : LUAR_KOTA_COLORS.daerahFill),
-      dashArray: hasChildren ? "4, 4" : null
-    };
-  }
-
-  function bagianChipIcon(b, colorHex) {
-    const assigned = Boolean(b.petugas);
-    const label = b.petugas || "Belum ditugaskan";
-    return L.divIcon({
-      className: "lk-bagian-chip-anchor",
-      iconSize: [0, 0],
-      iconAnchor: [0, 0],
-      html: `<div class="lk-bagian-chip${assigned ? "" : " is-unassigned"}" style="border-color:${colorHex};"><span class="lk-chip-dot" style="${assigned ? `background:${colorHex};` : ""}"></span><span class="lk-chip-text">${escapeHtml(label)}</span></div>`
-    });
-  }
-
-  function bagianPolyStyle(b, colorHex, selected) {
-    if (selected) {
-      return {
-        color: isDarkTheme() ? "#f8fafc" : "#0f172a",
-        weight: 3.8,
-        fillColor: b.petugas ? colorHex : BAGIAN_UNASSIGNED_COLOR,
-        fillOpacity: 0.52,
-        dashArray: b.petugas ? null : "6, 4"
-      };
-    }
-    if (!b.petugas) {
-      return {
-        color: BAGIAN_UNASSIGNED_COLOR,
-        weight: 2,
-        fillColor: "#f97316",
-        fillOpacity: 0.13,
-        dashArray: "5, 4"
-      };
-    }
-    return {
-      color: colorHex,
-      weight: 2,
-      fillColor: colorHex,
-      fillOpacity: 0.34,
-      dashArray: null
-    };
-  }
-
   function updateSelectionStyles() {
     recordLayers.forEach((entry, id) => {
       if (!entry.poly) return;
-      entry.poly.setStyle(daerahPolyStyle(id, entry.bCount || 0));
+      const bCount = bagianEnabled ? bagianList.filter((b) => parentDaerahOf(b)?.id === id).length : 0;
+      entry.poly.setStyle(daerahPolyStyle(id, bCount));
     });
     bagianLayers.forEach((entry, id) => {
       const b = findBagian(id);
@@ -812,35 +760,42 @@ export function createLuarKotaPage({ profile = null, user = null, dataSource = n
     });
   }
 
-  function focusBagian(id) {
-    const entry = bagianLayers.get(id);
-    if (!map || !entry?.poly) return;
+  function focusBoundsOf(layers, maxZoom = 16) {
+    if (!map || !layers.length) return;
     map.invalidateSize();
-    map.fitBounds(entry.poly.getBounds(), { padding: [36, 36], maxZoom: 16.5, animate: true });
+    const bounds = L.featureGroup(layers).getBounds();
+    if (bounds.isValid()) map.fitBounds(bounds, { padding: [36, 36], maxZoom, animate: false });
   }
 
-  function focusRecord(id) {
+  function focusBagian(id, { openPopup = false } = {}) {
+    const entry = bagianLayers.get(id);
+    if (!map || !entry?.poly) return;
+    focusBoundsOf([entry.poly], 16.5);
+    if (openPopup) entry.poly.openPopup();
+  }
+
+  function focusRecord(id, { openPopup = false } = {}) {
     const entry = recordLayers.get(id);
     if (!map || !entry) return;
     const layers = [];
     if (entry.poly) layers.push(entry.poly);
     entry.parkir.forEach((p) => layers.push(p.layer));
-    if (layers.length === 0) return;
-    map.invalidateSize();
-    const bounds = L.featureGroup(layers).getBounds();
-    map.fitBounds(bounds, { padding: [36, 36], maxZoom: 16, animate: true });
+    focusBoundsOf(layers, 16);
+    if (openPopup && entry.poly) entry.poly.openPopup();
   }
 
   function fitAllBounds(animate = true) {
     if (!map) return;
     map.invalidateSize();
     const layers = layerGroup ? layerGroup.getLayers() : [];
-    if (layers.length > 0) {
+    if (layers.length) {
       const bounds = L.featureGroup(layers).getBounds();
-      map.fitBounds(bounds, { padding: [22, 22], maxZoom: 16, animate });
-    } else {
-      map.setView(DEFAULT_CENTER, DEFAULT_ZOOM);
+      if (bounds.isValid()) {
+        map.fitBounds(bounds, { padding: [22, 22], maxZoom: 16, animate });
+        return;
+      }
     }
+    map.setView(DEFAULT_CENTER, DEFAULT_ZOOM);
   }
 
   function fitAll({ clearSelection = true } = {}) {
@@ -849,11 +804,8 @@ export function createLuarKotaPage({ profile = null, user = null, dataSource = n
     if (clearSelection && (selectedId || selectedBagianId)) {
       selectedId = null;
       selectedBagianId = null;
-      lkList.querySelectorAll(".lk-card").forEach((el) => {
-        el.classList.remove("is-selected");
-        el.setAttribute("aria-pressed", "false");
-      });
       updateSelectionStyles();
+      renderList();
       renderNav();
       renderDetail();
     }
@@ -864,294 +816,126 @@ export function createLuarKotaPage({ profile = null, user = null, dataSource = n
   }
 
   function navSequence() {
-    // Urutan navigasi ‹ › : semua bagian di event (terurut daerah lalu nama) bila ada bagian.
-    return sortedEventBagian(bagianList, eventRecords());
+    return bagianEnabled ? sortedEventBagian(bagianList, eventRecords()) : [];
   }
 
   function stepDaerah(dir) {
     const seq = navSequence();
-    if (seq.length > 0) {
-      const curBagian = selectedBagianId ? bagianIndexInEvent(selectedBagianId) : -1;
-      let nextIdx;
-      if (curBagian === -1) nextIdx = dir > 0 ? 0 : seq.length - 1;
-      else nextIdx = (curBagian + dir + seq.length) % seq.length;
-      selectBagian(seq[nextIdx].id, { focus: true });
+    if (seq.length) {
+      const cur = selectedBagianId ? seq.findIndex((b) => b.id === selectedBagianId) : -1;
+      const nextIdx = cur === -1 ? (dir > 0 ? 0 : seq.length - 1) : (cur + dir + seq.length) % seq.length;
+      selectBagian(seq[nextIdx].id, { focus: true, openPopup: true });
       return;
     }
     const list = eventRecords();
-    if (list.length === 0) return;
+    if (!list.length) return;
     const idx = list.findIndex((r) => r.id === selectedId);
-    let nextIdx;
-    if (idx === -1) nextIdx = dir > 0 ? 0 : list.length - 1;
-    else nextIdx = (idx + dir + list.length) % list.length;
-    selectRecord(list[nextIdx].id, { focus: true });
+    const nextIdx = idx === -1 ? (dir > 0 ? 0 : list.length - 1) : (idx + dir + list.length) % list.length;
+    selectRecord(list[nextIdx].id, { focus: true, openPopup: true });
   }
 
   function renderNav() {
     const bagianSeq = navSequence();
     const list = eventRecords();
-    if (lkPrevBtn) lkPrevBtn.disabled = bagianSeq.length ? false : list.length === 0;
-    if (lkNextBtn) lkNextBtn.disabled = bagianSeq.length ? false : list.length === 0;
+    const hasItems = bagianSeq.length ? true : list.length > 0;
+    if (lkPrevBtn) lkPrevBtn.disabled = !hasItems;
+    if (lkNextBtn) lkNextBtn.disabled = !hasItems;
     if (!lkNavLabel || !lkNavSub) return;
 
     if (selectedBagianId) {
       const b = findBagian(selectedBagianId);
       if (b) {
-        const parent = parentDaerahOf(b);
-        const pos = bagianIndexInEvent(b.id);
+        const pos = bagianSeq.findIndex((x) => x.id === b.id);
         lkNavLabel.textContent = b.petugas || "Belum ditugaskan";
-        lkNavSub.textContent = `${parent ? parent.nama + " · " : ""}${pos + 1} / ${bagianSeq.length}`;
+        lkNavSub.textContent = pos >= 0 ? `${pos + 1} / ${bagianSeq.length}` : "";
         return;
       }
     }
     if (selectedId) {
-      const rec = list.find((r) => r.id === selectedId);
-      if (rec) {
-        const idx = list.findIndex((r) => r.id === selectedId);
-        const assignedInDaerah = bagianList.filter((bg) => parentDaerahOf(bg)?.id === rec.id && bg.petugas).length;
-        const bCount = bagianCountOfDaerah(rec.id);
-        lkNavLabel.textContent = rec.nama;
-        lkNavSub.textContent = bCount > 0
-          ? `${assignedInDaerah}/${bCount} ditugaskan`
-          : `${idx + 1} / ${list.length}`;
+      const idx = list.findIndex((r) => r.id === selectedId);
+      if (idx >= 0) {
+        lkNavLabel.textContent = list[idx].nama;
+        lkNavSub.textContent = `${idx + 1} / ${list.length}`;
         return;
       }
     }
-    lkNavLabel.textContent = list.length ? "Semua daerah" : "—";
-    lkNavSub.textContent = bagianList.length ? `${bagianList.length} bagian` : "";
+    lkNavLabel.textContent = "Semua daerah";
+    lkNavSub.textContent = "";
   }
 
   function syncPlaceActive() {
-    if (!lkDetail) return;
-    lkDetail.querySelectorAll(".lk-place-row").forEach((el) => {
-      const key = el.dataset.lkPlace || "";
-      el.classList.toggle("is-active", Boolean(key) && key === activePointKey);
+    lkDetail.querySelectorAll("[data-lk-place]").forEach((el) => {
+      el.classList.toggle("is-active", Boolean(el.dataset.lkPlace) && el.dataset.lkPlace === activePointKey);
     });
   }
 
-  function bagianRowHtml(b, { compact = false } = {}) {
-    const idx = bagianIndexInEvent(b.id);
-    const colorHex = bagianColorHex(b, idx < 0 ? 0 : idx);
-    const selected = b.id === selectedBagianId;
-    return `<button type="button" class="lk-bagian-row${selected ? " is-selected" : ""}" data-lk-select-bagian="${escapeHtml(b.id)}">
-      <span class="lk-bagian-dot" style="background:${b.petugas ? colorHex : "transparent"};border-color:${b.petugas ? colorHex : BAGIAN_UNASSIGNED_COLOR};${b.petugas ? "" : "border-style:dashed;"}"></span>
+  // === PANEL KIRI: DETAIL & DAFTAR ===
+  function bagianDotStyle(b, colorHex) {
+    return `background:${b.petugas ? colorHex : "transparent"};border-color:${b.petugas ? colorHex : BAGIAN_UNASSIGNED_COLOR};${b.petugas ? "" : "border-style:dashed;"}`;
+  }
+
+  function bagianSelectRowHtml(b) {
+    const colorHex = bagianColorFor(b);
+    return `<button type="button" class="lk-bagian-row${b.id === selectedBagianId ? " is-selected" : ""}" data-lk-select-bagian="${escapeHtml(b.id)}">
+      <span class="lk-bagian-dot" style="${bagianDotStyle(b, colorHex)}"></span>
       <span class="lk-bagian-row-name">${escapeHtml(b.petugas || "Belum ditugaskan")}</span>
-      ${b.petugas ? `<span class="lk-bagian-row-meta">${compact ? "Ubah" : "Petugas"}</span>` : `<span class="lk-bagian-row-meta is-warn">Tugaskan</span>`}
     </button>`;
   }
 
-  function renderBagianCardHtml(b) {
-    const parent = parentDaerahOf(b);
-    const daerahNama = parent ? parent.nama : "Tanpa daerah induk";
-    const siblings = parent
-      ? sortedEventBagian(bagianList.filter((other) => other.id !== b.id && parentDaerahOf(other)?.id === parent.id), eventRecords())
-      : [];
-    const c = polygonCentroid(b.koordinat);
-    const routeUrl = c ? googleMapsDirectionsUrl(c.lat, c.lng) : "";
-    const pointUrl = c ? googleMapsPointUrl(c.lat, c.lng) : "";
-    const waUrl = buildBagianWaUrl(buildBagianWaMessage({
-      petugas: b.petugas,
-      daerahNama: parent?.nama || "",
-      eventLabel: formatEventDate(selectedDate),
-      koordinat: b.koordinat
-    }));
-    const idx = bagianIndexInEvent(b.id);
-    const colorHex = bagianColorHex(b, idx < 0 ? 0 : idx);
-
-    return `<div class="lk-bagian-detail-card" data-bagian-card="${escapeHtml(b.id)}">
-      <div class="lk-bagian-meta">
-        <span class="lk-bagian-dot" style="background:${b.petugas ? colorHex : "transparent"};border-color:${b.petugas ? colorHex : BAGIAN_UNASSIGNED_COLOR};"></span>
-        <span class="lk-bagian-parent">${escapeHtml(daerahNama)}</span>
-        <span class="lk-pill ${b.petugas ? "lk-pill-aktif" : "lk-bagian-pill-warn"}">${b.petugas ? "Ditugaskan" : "Belum ditugaskan"}</span>
+  function petugasInputWrapHtml(b, btnText = "Simpan") {
+    return `<div class="lk-petugas-inline">
+      <div class="lk-petugas-input-wrap">
+        <input type="text" id="lkBagianPetugasInput" maxlength="${MAX_PETUGAS_LENGTH}" placeholder="Nama petugas" value="${escapeHtml(b.petugas)}" autocomplete="off" />
       </div>
-      <div class="lk-bagian-card-title">${escapeHtml(b.petugas || "Siapa yang bertugas?")}</div>
-      ${session.canAssign
-        ? `<div class="lk-petugas-field">
-            <label for="lkBagianPetugasInput">Nama Petugas</label>
-            <input type="text" id="lkBagianPetugasInput" maxlength="${MAX_PETUGAS_LENGTH}" placeholder="Ketik atau pilih nama petugas…" value="${escapeHtml(b.petugas)}" autocomplete="off" />
-          </div>
-          <div class="lk-bagian-btn-grid">
-            <button type="button" class="btn btn-primary" data-lk-save-petugas="${escapeHtml(b.id)}">Simpan Petugas</button>
-            ${b.petugas ? `<button type="button" class="btn btn-outline" data-lk-clear-petugas="${escapeHtml(b.id)}">Kosongkan</button>` : ""}
-          </div>`
-        : `<p class="lk-modal-hint" style="margin:0;">Akun ini hanya dapat melihat penugasan bagian.</p>`}
-      <div class="lk-bagian-link-row">
-        ${routeUrl ? `<a class="btn btn-outline btn-sm" href="${escapeHtml(routeUrl)}" target="_blank" rel="noopener">Rute Google Maps</a>` : ""}
-        ${pointUrl ? `<a class="btn btn-outline btn-sm" href="${escapeHtml(pointUrl)}" target="_blank" rel="noopener">Titik Area</a>` : ""}
-        ${waUrl ? `<a class="btn btn-outline btn-sm lk-btn-wa" href="${escapeHtml(waUrl)}" target="_blank" rel="noopener">${SEND_ICON_SVG}<span>Kirim WA</span></a>` : ""}
-      </div>
-      <div class="lk-bagian-pts" style="margin-top:4px;">${b.koordinat.length} titik poligon</div>
-    </div>
-    ${siblings.length ? `<div class="lk-bagian-siblings">
-      <div class="lk-detail-subtitle">Bagian lain di ${escapeHtml(daerahNama)} (${siblings.length})</div>
-      ${siblings.map((sb) => bagianRowHtml(sb, { compact: true })).join("")}
-    </div>` : ""}`;
-  }
-
-  function renderDaerahBagianHtml(rec) {
-    const all = bagianList.filter((b) => parentDaerahOf(b)?.id === rec.id);
-    const ordered = sortedEventBagian(all, [rec]);
-    const assigned = ordered.filter((b) => b.petugas).length;
-    const pct = ordered.length ? Math.round((assigned / ordered.length) * 100) : 0;
-    const editorBtns = "";
-    return `<div class="lk-daerah-bagian-box">
-      <div class="lk-daerah-bagian-head">
-        <div style="min-width:0;flex:1;">
-          <div class="lk-bagian-card-title" style="margin:0;">${escapeHtml(rec.nama)}</div>
-          <div class="lk-card-sub">${ordered.length} bagian · ${assigned} sudah ditugaskan</div>
-        </div>
-        <button type="button" class="btn btn-outline btn-sm" data-lk-fit-daerah="${escapeHtml(rec.id)}" style="width:auto;">Fokus</button>
-      </div>
-      ${ordered.length ? `<div class="progress-track" style="margin:6px 0 8px;"><div class="progress-fill" style="width:${pct}%;"></div></div>` : ""}
-      ${editorBtns}
-      ${ordered.length ? `<div class="lk-bagian-row-list">${ordered.map((b) => bagianRowHtml(b)).join("")}</div>` : `<div class="lk-empty" style="margin-top:6px;">Belum ada bagian di daerah ini.</div>`}
+      <button type="button" class="btn btn-primary btn-sm" data-lk-save-petugas="${escapeHtml(b.id)}">${btnText}</button>
     </div>`;
   }
 
-  function renderMobileDetail() {
-    const pdl = eventPdl();
-    const allDaerah = eventRecords();
-    const parkirItems = [];
-    allDaerah.forEach((rec) => rec.parkir.forEach((p) => parkirItems.push({ rec, p })));
-    const orderedBagian = sortedEventBagian(bagianList, allDaerah);
-    const assignedCount = orderedBagian.filter((b) => b.petugas).length;
-    const chev = `<svg class="lk-acc-chev" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>`;
-    const waLink = (href, label) => href
-      ? `<a class="lk-bacc-wa" href="${escapeHtml(href)}" target="_blank" rel="noopener" aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}">${SEND_ICON_SVG}</a>`
-      : "";
-
-    const sections = [
-      {
-        key: "titik",
-        title: "Titik Kumpul",
-        body: pdl
-          ? `<div class="lk-bacc-line">
-              <button type="button" class="lk-bacc-main${activePointKey === "pdl" ? " is-active" : ""}" data-lk-place="pdl" data-lk-pdl="1">
-                <span class="lk-dot lk-dot-pdl"></span>
-                <span class="lk-bacc-text"><span class="lk-bacc-name">${escapeHtml(pdl.nama || "Titik Kumpul")}</span><span class="lk-bacc-sub">Ketuk untuk lihat di peta</span></span>
-              </button>
-              ${waLink(pointWaUrl("pdl", pdl.nama, pdl.lat, pdl.lng), "Kirim titik kumpul via WA")}
-            </div>`
-          : `<div class="lk-bacc-empty">Titik kumpul belum diatur untuk event ini.</div>`
-      },
-      {
-        key: "parkir",
-        title: "Parkir",
-        body: parkirItems.length
-          ? parkirItems.map(({ rec, p }) => {
-              const key = `${rec.id}:${p.id}`;
-              return `<div class="lk-bacc-line">
-                <button type="button" class="lk-bacc-main${activePointKey === key ? " is-active" : ""}" data-lk-place="${escapeHtml(key)}" data-lk-parkir="${escapeHtml(key)}">
-                  <span class="lk-dot lk-dot-parkir"></span>
-                  <span class="lk-bacc-text"><span class="lk-bacc-name">${escapeHtml(p.nama)}</span><span class="lk-bacc-sub">${escapeHtml(rec.nama)}</span></span>
-                </button>
-                ${waLink(pointWaUrl("parkir", p.nama, p.lat, p.lng, rec.nama), "Kirim titik parkir via WA")}
-              </div>`;
-            }).join("")
-          : `<div class="lk-bacc-empty">Belum ada titik parkir di event ini.</div>`
-      },
-      {
-        key: "penugasan",
-        title: "Penugasan Daerah",
-        body: orderedBagian.length
-          ? orderedBagian.map((b) => {
-              const idx = bagianIndexInEvent(b.id);
-              const colorHex = bagianColorHex(b, idx < 0 ? 0 : idx);
-              const parent = parentDaerahOf(b);
-              const expanded = inlineBagianId === b.id;
-              const waText = buildBagianMymapsWaText(b, parent);
-              const hasOwnLink = Boolean(b.mymaps_url);
-              const editor = expanded
-                ? (session.canAssign
-                  ? `<div class="lk-bacc-edit">
-                      <input type="text" id="lkBagianPetugasInput" maxlength="${MAX_PETUGAS_LENGTH}" placeholder="Ketik atau pilih nama petugas…" value="${escapeHtml(b.petugas)}" autocomplete="off" />
-                      <div class="lk-bacc-edit-btns">
-                        <button type="button" class="btn btn-primary btn-sm" data-lk-save-petugas="${escapeHtml(b.id)}">Simpan</button>
-                        ${b.petugas ? `<button type="button" class="btn btn-outline btn-sm" data-lk-clear-petugas="${escapeHtml(b.id)}">Kosongkan</button>` : ""}
-                      </div>
-                    </div>`
-                  : `<div class="lk-bacc-note">Akun ini hanya dapat melihat penugasan bagian.</div>`)
-                : "";
-              return `<div class="lk-bacc-item${b.id === selectedBagianId ? " is-selected" : ""}${expanded ? " is-expanded" : ""}" data-bagian-card="${escapeHtml(b.id)}">
-                <div class="lk-bacc-line">
-                  <button type="button" class="lk-bacc-main" data-lk-row-bagian="${escapeHtml(b.id)}" aria-expanded="${expanded}">
-                    <span class="lk-bagian-dot" style="background:${b.petugas ? colorHex : "transparent"};border-color:${b.petugas ? colorHex : BAGIAN_UNASSIGNED_COLOR};${b.petugas ? "" : "border-style:dashed;"}"></span>
-                    <span class="lk-bacc-text">
-                      <span class="lk-bacc-name">${escapeHtml(b.petugas || "Belum ditugaskan")}</span>
-                      <span class="lk-bacc-sub">${escapeHtml(parent ? parent.nama : "Tanpa daerah induk")}${!hasOwnLink ? " · fallback My Maps induk" : ""}</span>
-                    </span>
-                  </button>
-                  ${waLink(buildBagianWaUrl(waText), hasOwnLink ? "Kirim link My Maps bagian ini" : "Kirim link My Maps daerah induk (link khusus bagian belum diisi)")}
-                </div>
-                ${editor}
-              </div>`;
-            }).join("")
-          : `<div class="lk-bacc-empty">Belum ada bagian di event ini.</div>`
-      }
-    ];
-
-    let html = `<div class="lk-acc-list">`;
-    for (const sec of sections) {
-      const open = openAccSection === sec.key;
-      html += `<div class="lk-acc${open ? " is-open" : ""}" data-acc="${sec.key}">
-        <button type="button" class="lk-acc-head" data-lk-acc="${sec.key}" aria-expanded="${open}">
-          <span class="lk-acc-title">${sec.title}</span>
-          ${chev}
-        </button>
-        ${open ? `<div class="lk-acc-body">${sec.body}</div>` : ""}
-      </div>`;
-    }
-    html += `</div>`;
-
-    const inputEl = document.getElementById("lkBagianPetugasInput");
-    const typedValue = (inputEl && document.activeElement === inputEl) ? inputEl.value : null;
-
-    lkDetail.innerHTML = html;
-    lkDetail.classList.remove("is-empty");
-    lkDetail.classList.add("is-mobile-acc");
-    lastDetailKey = `acc:${openAccSection}:${inlineBagianId || ""}`;
-
-    const newInput = document.getElementById("lkBagianPetugasInput");
-    if (newInput) {
-      if (typedValue !== null) newInput.value = typedValue;
-      attachHolderAutocomplete(newInput, () => getPetugasSuggestions());
-    }
+  function renderBagianDetailHtml(b) {
+    const parent = parentDaerahOf(b);
+    const c = polygonCentroid(b.koordinat);
+    const routeUrl = c ? googleMapsDirectionsUrl(c.lat, c.lng) : "";
+    const mymapsUrl = normalizeMymapsUrl(b.mymaps_url) || normalizeMymapsUrl(parent?.mymaps_url);
+    const colorHex = bagianColorFor(b);
+    return `<div class="lk-selected-card" data-bagian-card="${escapeHtml(b.id)}">
+      <div class="lk-bagian-dot-title">
+        <span class="lk-bagian-dot" style="${bagianDotStyle(b, colorHex)}"></span>
+        <strong>${escapeHtml(b.petugas || "Belum ditugaskan")}</strong>
+      </div>
+      ${parent ? `<div class="lk-detail-subline">${escapeHtml(parent.nama)}</div>` : ""}
+      ${session.canAssign ? petugasInputWrapHtml(b) : ""}
+      <div class="lk-detail-links">
+        ${routeUrl ? `<a class="btn btn-outline btn-sm" href="${escapeHtml(routeUrl)}" target="_blank" rel="noopener">Rute</a>` : ""}
+        ${mymapsUrl ? `<a class="btn btn-outline btn-sm" href="${escapeHtml(mymapsUrl)}" target="_blank" rel="noopener">My Maps</a>` : ""}
+      </div>
+    </div>`;
   }
 
-  function renderDetail() {
-    if (!lkDetail) return;
-    if (bagianEnabled && isMobileViewport()) {
-      renderMobileDetail();
-      return;
-    }
-    lkDetail.classList.remove("is-mobile-acc");
+  function renderDaerahBagianHtml(rec) {
+    const ordered = sortedEventBagian(bagianList.filter((b) => parentDaerahOf(b)?.id === rec.id), [rec]);
+    const mymapsUrl = normalizeMymapsUrl(rec.mymaps_url);
+    return `<div class="lk-selected-card" data-daerah-card="${escapeHtml(rec.id)}">
+      <div class="lk-daerah-card-top">
+        <strong>${escapeHtml(rec.nama)}</strong>
+        ${mymapsUrl ? `<a class="btn btn-outline btn-sm" href="${escapeHtml(mymapsUrl)}" target="_blank" rel="noopener">My Maps</a>` : ""}
+      </div>
+      ${ordered.length ? `<div class="lk-bagian-row-list">${ordered.map(bagianSelectRowHtml).join("")}</div>` : ""}
+    </div>`;
+  }
+
+  function placeRowsHtml() {
     const list = eventRecords();
-    const pdl = eventPdl();
     const selected = list.find((r) => r.id === selectedId) || null;
-    const bagian = selectedBagianId ? findBagian(selectedBagianId) : null;
-    const detailKey = bagian ? `b:${bagian.id}` : (selected ? `d:${selected.id}` : "all");
-
-    const inputEl = document.getElementById("lkBagianPetugasInput");
-    const typedValue = (detailKey === lastDetailKey && inputEl && document.activeElement === inputEl)
-      ? inputEl.value
-      : null;
-
+    const pdl = eventPdl();
     const parkirScope = selected ? [selected] : list;
     const parkirItems = [];
     parkirScope.forEach((rec) => rec.parkir.forEach((p) => parkirItems.push({ rec, p })));
 
     let html = "";
-    if (bagian) {
-      html += renderBagianCardHtml(bagian);
-    } else if (selected) {
-      html += renderDaerahBagianHtml(selected);
-    }
-
     if (pdl) {
-      const key = "pdl";
       html += `<div class="lk-detail-sec">
-        <div class="lk-detail-sec-head"><span class="lk-dot lk-dot-pdl"></span><h3>Lokasi PDL</h3></div>
-        <button type="button" class="lk-place-row${activePointKey === key ? " is-active" : ""}" data-lk-place="${key}" data-lk-pdl="1">${escapeHtml(pdl.nama)}</button>
+        <div class="lk-detail-sec-head"><span class="lk-dot lk-dot-pdl"></span><h3>Titik Kumpul</h3></div>
+        <button type="button" class="lk-place-row${activePointKey === "pdl" ? " is-active" : ""}" data-lk-place="pdl" data-lk-pdl="1">${escapeHtml(pdl.nama)}</button>
       </div>`;
     }
     if (parkirItems.length) {
@@ -1163,6 +947,113 @@ export function createLuarKotaPage({ profile = null, user = null, dataSource = n
         }).join("")}</div>
       </div>`;
     }
+    return html;
+  }
+
+  function renderMobileDetail() {
+    const pdl = eventPdl();
+    const allDaerah = eventRecords();
+    const parkirItems = [];
+    allDaerah.forEach((rec) => rec.parkir.forEach((p) => parkirItems.push({ rec, p })));
+    const orderedBagian = sortedEventBagian(bagianList, allDaerah);
+
+    const sections = [
+      {
+        key: "titik",
+        title: "Titik Kumpul",
+        body: pdl
+          ? `<button type="button" class="lk-bacc-main${activePointKey === "pdl" ? " is-active" : ""}" data-lk-place="pdl" data-lk-pdl="1">
+              <span class="lk-dot lk-dot-pdl"></span>
+              <span class="lk-bacc-name">${escapeHtml(pdl.nama)}</span>
+            </button>`
+          : `<div class="lk-bacc-empty">Belum diatur</div>`
+      },
+      {
+        key: "parkir",
+        title: "Parkir",
+        body: parkirItems.length
+          ? parkirItems.map(({ rec, p }) => {
+              const key = `${rec.id}:${p.id}`;
+              return `<button type="button" class="lk-bacc-main${activePointKey === key ? " is-active" : ""}" data-lk-place="${escapeHtml(key)}" data-lk-parkir="${escapeHtml(key)}">
+                <span class="lk-dot lk-dot-parkir"></span>
+                <span class="lk-bacc-text"><span class="lk-bacc-name">${escapeHtml(p.nama)}</span><span class="lk-bacc-sub">${escapeHtml(rec.nama)}</span></span>
+              </button>`;
+            }).join("")
+          : `<div class="lk-bacc-empty">Belum ada titik parkir</div>`
+      },
+      {
+        key: "penugasan",
+        title: "Penugasan Daerah",
+        body: orderedBagian.length
+          ? orderedBagian.map((b) => {
+              const colorHex = bagianColorFor(b);
+              const parent = parentDaerahOf(b);
+              const expanded = inlineBagianId === b.id;
+              const editor = expanded && session.canAssign
+                ? `<div class="lk-bacc-edit">${petugasInputWrapHtml(b)}</div>`
+                : "";
+              return `<div class="lk-bacc-item${b.id === selectedBagianId ? " is-selected" : ""}${expanded ? " is-expanded" : ""}" data-bagian-card="${escapeHtml(b.id)}">
+                <button type="button" class="lk-bacc-main" data-lk-row-bagian="${escapeHtml(b.id)}" aria-expanded="${expanded}">
+                  <span class="lk-bagian-dot" style="${bagianDotStyle(b, colorHex)}"></span>
+                  <span class="lk-bacc-text">
+                    <span class="lk-bacc-name">${escapeHtml(b.petugas || "Belum ditugaskan")}</span>
+                    ${parent ? `<span class="lk-bacc-sub">${escapeHtml(parent.nama)}</span>` : ""}
+                  </span>
+                </button>
+                ${editor}
+              </div>`;
+            }).join("")
+          : `<div class="lk-bacc-empty">Belum ada bagian</div>`
+      }
+    ];
+
+    let html = `<div class="lk-acc-list">`;
+    for (const sec of sections) {
+      const open = openAccSection === sec.key;
+      html += `<div class="lk-acc${open ? " is-open" : ""}" data-acc="${sec.key}">
+        <button type="button" class="lk-acc-head" data-lk-acc="${sec.key}" aria-expanded="${open}">
+          <span class="lk-acc-title">${sec.title}</span>
+          ${CHEV_ICON_SVG}
+        </button>
+        ${open ? `<div class="lk-acc-body">${sec.body}</div>` : ""}
+      </div>`;
+    }
+    html += `</div>`;
+
+    const inputEl = document.getElementById("lkBagianPetugasInput");
+    const typedValue = inputEl && document.activeElement === inputEl ? inputEl.value : null;
+
+    lkDetail.innerHTML = html;
+    lkDetail.classList.remove("is-empty");
+    lkDetail.classList.add("is-mobile-acc");
+    lastDetailKey = `acc:${openAccSection}:${inlineBagianId || ""}`;
+
+    const newInput = document.getElementById("lkBagianPetugasInput");
+    if (newInput) {
+      if (typedValue !== null) newInput.value = typedValue;
+      attachHolderAutocomplete(newInput, getPetugasSuggestions);
+    }
+  }
+
+  function renderDetail() {
+    if (isMobileMode()) {
+      renderMobileDetail();
+      return;
+    }
+    lkDetail.classList.remove("is-mobile-acc");
+    const list = eventRecords();
+    const selected = list.find((r) => r.id === selectedId) || null;
+    const bagian = selectedBagianId ? findBagian(selectedBagianId) : null;
+    const detailKey = bagian ? `b:${bagian.id}` : (selected ? `d:${selected.id}` : "all");
+
+    const inputEl = document.getElementById("lkBagianPetugasInput");
+    const keepTyping = detailKey === lastDetailKey && inputEl && document.activeElement === inputEl;
+    const typedValue = keepTyping ? inputEl.value : null;
+
+    let html = "";
+    if (bagian) html += renderBagianDetailHtml(bagian);
+    else if (selected && bagianEnabled) html += renderDaerahBagianHtml(selected);
+    html += placeRowsHtml();
 
     lkDetail.innerHTML = html;
     lkDetail.classList.toggle("is-empty", !html.trim());
@@ -1174,51 +1065,38 @@ export function createLuarKotaPage({ profile = null, user = null, dataSource = n
         newInput.value = typedValue;
         try { newInput.focus({ preventScroll: true }); } catch (_) { newInput.focus(); }
       }
-      attachHolderAutocomplete(newInput, () => getPetugasSuggestions());
+      attachHolderAutocomplete(newInput, getPetugasSuggestions);
     }
   }
 
   function focusPlacePopup(latlng, marker, key) {
     if (!map || !marker || !latlng) return;
-    const targetZoom = Math.max(map.getZoom(), 15);
-    map.setView(latlng, targetZoom, { animate: false });
+    map.setView(latlng, Math.max(map.getZoom(), 15), { animate: false });
     marker.openPopup();
     activePointKey = key;
     syncPlaceActive();
   }
 
-  // === DAFTAR DAERAH ===
   function renderList() {
     const visible = eventRecords();
-
+    if (lkListHead) lkListHead.classList.toggle("hidden", visible.length === 0);
     if (!selectedDate) {
-      const editor = Boolean(session.isEditor);
-      lkList.innerHTML = `<div class="lk-empty">Belum ada event ${escapeHtml(LUAR_KOTA_LABEL)}.${
-        editor ? `<br><a class="btn btn-outline btn-sm" href="kelola-luar-kota.html">Kelola ${escapeHtml(LUAR_KOTA_LABEL)}</a>` : ""
-      }</div>`;
+      lkList.innerHTML = `<div class="lk-empty">Belum ada event ${escapeHtml(LUAR_KOTA_LABEL)}.</div>`;
       return;
     }
-
-    if (visible.length === 0) {
+    if (!visible.length) {
       lkList.innerHTML = `<div class="lk-empty">Belum ada daerah di event ini.</div>`;
       return;
     }
-
     lkList.innerHTML = visible.map((rec) => {
       const selected = rec.id === selectedId;
-      const cls = ["lk-card"];
-      if (selected) cls.push("is-selected");
-      const bCount = bagianCountOfDaerah(rec.id);
-      return `<article class="${cls.join(" ")}" data-lk-id="${escapeHtml(rec.id)}" tabindex="0" role="button" aria-pressed="${selected}">
-      <div class="lk-card-main">
-        <div class="lk-card-title">${escapeHtml(rec.nama)}</div>
-      </div>
-      ${bCount > 0 ? `<span class="lk-daerah-bcount" title="Jumlah bagian">${bCount} bagian</span>` : ""}
-    </article>`;
+      return `<button type="button" class="lk-card${selected ? " is-selected" : ""}" data-lk-id="${escapeHtml(rec.id)}" aria-pressed="${selected}">
+        <span class="lk-card-title">${escapeHtml(rec.nama)}</span>
+      </button>`;
     }).join("");
   }
 
-  function selectRecord(id, { focus = false } = {}) {
+  function selectRecord(id, { focus = false, openPopup = false } = {}) {
     selectedId = id;
     selectedBagianId = null;
     activePointKey = "";
@@ -1226,35 +1104,25 @@ export function createLuarKotaPage({ profile = null, user = null, dataSource = n
     updateSelectionStyles();
     renderNav();
     renderDetail();
-    if (focus) focusRecord(id);
+    if (focus) focusRecord(id, { openPopup });
   }
 
-  function selectBagian(id, { focus = false } = {}) {
+  function selectBagian(id, { focus = false, openPopup = false, expandMobile = false } = {}) {
     const b = findBagian(id);
     if (!b) return;
     selectedBagianId = id;
     const parent = parentDaerahOf(b);
     if (parent) selectedId = parent.id;
     activePointKey = "";
-    map?.closePopup();
     renderList();
     updateSelectionStyles();
-    if (bagianEnabled && isMobileViewport()) {
+    if (expandMobile && isMobileMode()) {
       openAccSection = "penugasan";
       inlineBagianId = id;
     }
     renderNav();
     renderDetail();
-    if (bagianEnabled && isMobileViewport()) {
-      const rowEl = lkDetail.querySelector(`[data-bagian-card="${CSS.escape(id)}"]`);
-      if (rowEl) {
-        const top = rowEl.offsetTop - 6;
-        lkListCol?.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
-      }
-    } else {
-      lkListCol?.scrollTo({ top: 0, behavior: "smooth" });
-    }
-    if (focus) focusBagian(id);
+    if (focus || openPopup) focusBagian(id, { openPopup });
   }
 
   // === PENUGASAN PETUGAS ===
@@ -1275,17 +1143,12 @@ export function createLuarKotaPage({ profile = null, user = null, dataSource = n
     const run = async () => {
       try {
         await store.setBagianPetugas(date, bagianId, petugas);
-        if (selectedDate === date && findBagian(bagianId)) {
-          // Optimis sedikit untuk mode mock tanpa penundaan event
-          const localB = findBagian(bagianId);
-          if (localB) localB.petugas = petugas;
-        }
+        const localB = findBagian(bagianId);
+        if (localB) localB.petugas = petugas;
         showUndoToast(
-          petugas ? `Petugas diatur ke ${petugas}.` : "Petugas bagian dikosongkan.",
+          petugas ? `Petugas diatur ke ${petugas}.` : "Petugas dikosongkan.",
           () => {
-            store.setBagianPetugas(date, bagianId, prevPetugas).then(() => {
-              onDataChanged();
-            }).catch((err) => friendlyWriteError(err, "pembatalan"));
+            store.setBagianPetugas(date, bagianId, prevPetugas).catch((err) => friendlyWriteError(err, "pembatalan"));
           }
         );
         onDataChanged();
@@ -1299,16 +1162,41 @@ export function createLuarKotaPage({ profile = null, user = null, dataSource = n
   }
 
   // === GAMBAR POLIGON BAGIAN ===
+  function onExternalDrawRequest(e) {
+    if (!bagianEnabled || !session.isEditor) return;
+    pendingDraw = {
+      date: String(e?.detail?.date || ""),
+      daerahId: String(e?.detail?.daerahId || "")
+    };
+    tryStartPendingDraw();
+  }
+
+  function tryStartPendingDraw() {
+    if (!pendingDraw || !listening) return;
+    if (!flagsKnown || !eventsKnown || !featureActive || eventsError) return;
+    const req = pendingDraw;
+    pendingDraw = null;
+    if (req.date && events.some((ev) => ev.date === req.date)) selectedDate = req.date;
+    selectedBagianId = null;
+    selectedId = req.daerahId || selectedId || null;
+    visibleKey = "";
+    onDataChanged();
+    requestAnimationFrame(() => {
+      if (map) map.invalidateSize();
+      startDraw(req.daerahId);
+    });
+  }
+
   function startDraw(preferredDaerahId = "") {
     if (!session.isEditor) return;
     if (!selectedDate) {
-      toast("Pilih event terlebih dahulu sebelum menggambar bagian.", "warning");
+      toast("Belum ada event untuk digambar.", "warning");
       return;
     }
     initMap();
     closeWaModal();
     draw.active = true;
-    draw.daerahId = preferredDaerahId || (selectedId || "");
+    draw.daerahId = preferredDaerahId || selectedId || "";
     draw.points = [];
     map.closePopup();
     map.doubleClickZoom.disable();
@@ -1317,10 +1205,7 @@ export function createLuarKotaPage({ profile = null, user = null, dataSource = n
     renderMap();
     renderDraftPoly();
     renderDrawToolbar();
-    if (draw.daerahId && recordLayers.get(draw.daerahId)?.poly) {
-      focusRecord(draw.daerahId);
-    }
-    toast("Mode gambar bagian aktif — ketuk peta untuk menaruh titik sudut bidang.", "info", 3600);
+    if (draw.daerahId && recordLayers.get(draw.daerahId)?.poly) focusRecord(draw.daerahId);
   }
 
   function cancelDraw(rerender = true) {
@@ -1362,7 +1247,7 @@ export function createLuarKotaPage({ profile = null, user = null, dataSource = n
         radius: idx === 0 ? 6 : 4.5,
         color: "#ffffff",
         weight: 2,
-        fillColor: idx === 0 ? "#16a34a" : "#2563eb",
+        fillColor: idx === 0 ? "#2563eb" : "#2563eb",
         fillOpacity: 1,
         interactive: false
       }).addTo(draftLayer);
@@ -1378,18 +1263,14 @@ export function createLuarKotaPage({ profile = null, user = null, dataSource = n
     const countEl = document.getElementById("lkDrawCount");
     const undoBtn = document.getElementById("lkDrawUndoBtn");
     const finishBtn = document.getElementById("lkDrawFinishBtn");
-    if (hint) hint.textContent = count < 3 ? "Ketuk peta minimal 3 titik sudut bidang (hijau = titik awal)" : "Bidang siap ditutup — bisa tambah titik lagi";
+    if (hint) hint.textContent = count < 3 ? "Ketuk peta (min. 3 titik)" : "Bidang siap ditutup";
     if (countEl) countEl.textContent = `${count} titik`;
     if (undoBtn) undoBtn.disabled = count === 0;
     if (finishBtn) finishBtn.disabled = count < 3;
   }
 
   async function finishDraw() {
-    if (!draw.active) return;
-    if (draw.points.length < 3) {
-      toast("Poligon bagian minimal punya 3 titik sudut.", "warning");
-      return;
-    }
+    if (!draw.active || draw.points.length < 3) return;
     const coords = draw.points.map((p) => [p[0], p[1]]);
     const daerahId = inferDaerahIdForPolygon(coords, eventRecords(), draw.daerahId || selectedId || "");
     const warna = pickNextBagianColor(bagianList);
@@ -1405,65 +1286,56 @@ export function createLuarKotaPage({ profile = null, user = null, dataSource = n
 
     try {
       const newId = await store.createBagian(date, { daerah_id: daerahId, petugas: "", koordinat: coords, warna }, bagianList.length);
-      toast("Bagian tersimpan! Sekarang isi nama petugasnya.", "success");
-      onDataChanged();
+      toast("Bagian tersimpan.", "success");
       if (selectedDate === date && newId) {
-        // Jika dataSource mock/fetch lambat, bagian akan terpilih otomatis setelah event datang.
-        // Sengaja tidak auto-focus input: dropdown saran & keyboard HP menutupi tombol Simpan.
         selectedBagianId = newId;
         if (daerahId) selectedId = daerahId;
-        if (isMobileViewport()) { openAccSection = "penugasan"; inlineBagianId = newId; }
-        onDataChanged();
-        focusBagian(newId);
+        if (isMobileMode()) { openAccSection = "penugasan"; inlineBagianId = newId; }
       }
+      onDataChanged();
+      if (selectedDate === date && newId) focusBagian(newId);
     } catch (err) {
-      friendlyWriteError(err, "penyimpanan bagian");
+      friendlyWriteError(err, "bagian");
       draw.points = coords;
       cancelDraw(false);
       onDataChanged();
     }
   }
 
-  // === MODAL KIRIM WA (tidak berubah dari perilaku asli) ===
+  // === MODAL KIRIM WA GABUNGAN ===
   function waCheckedRecords() {
     return eventRecords().filter((r) => wa.daerahIds.has(r.id));
   }
 
   function getWaPdl() {
-    if (waCheckedRecords().length === 0) return null;
-    return eventPdl();
+    return waCheckedRecords().length ? eventPdl() : null;
   }
 
   function getWaParkirList() {
     const out = [];
     waCheckedRecords().forEach((rec) => {
-      rec.parkir.forEach((p) => {
-        out.push({ key: `${rec.id}:${p.id}`, recId: rec.id, recNama: rec.nama, point: p });
-      });
+      rec.parkir.forEach((p) => out.push({ key: `${rec.id}:${p.id}`, point: p }));
     });
     return out;
   }
 
-  function pruneWaParkirSelection() {
+  function pruneWaSelection() {
     const allowed = new Set(getWaParkirList().map((item) => item.key));
-    [...wa.parkirSelected].forEach((key) => {
-      if (!allowed.has(key)) wa.parkirSelected.delete(key);
-    });
+    [...wa.parkirSelected].forEach((key) => { if (!allowed.has(key)) wa.parkirSelected.delete(key); });
+    if (wa.includePdl) wa.pdlSelected = wa.pdlSelected && Boolean(getWaPdl());
   }
 
   function renderWaDaerahList() {
     const active = eventRecords();
-    if (active.length === 0) {
-      waDaerahList.innerHTML = `<div class="lk-empty">Belum ada daerah di event ini.</div>`;
-      return;
-    }
-    waDaerahList.innerHTML = active.map((rec) => {
-      const checked = wa.daerahIds.has(rec.id);
-      return `<label class="wa-daerah-row${checked ? " is-checked" : ""}">
-      <input type="checkbox" data-wa-daerah="${escapeHtml(rec.id)}" ${checked ? "checked" : ""} />
-      <span class="wa-daerah-name">${escapeHtml(rec.nama)}</span>
-    </label>`;
-    }).join("");
+    waDaerahList.innerHTML = active.length
+      ? active.map((rec) => {
+          const checked = wa.daerahIds.has(rec.id);
+          return `<label class="wa-daerah-row${checked ? " is-checked" : ""}">
+            <input type="checkbox" data-wa-daerah="${escapeHtml(rec.id)}" ${checked ? "checked" : ""} />
+            <span class="wa-daerah-name">${escapeHtml(rec.nama)}</span>
+          </label>`;
+        }).join("")
+      : `<div class="lk-empty">Belum ada daerah di event ini.</div>`;
   }
 
   function renderWaOptionsState() {
@@ -1490,26 +1362,19 @@ export function createLuarKotaPage({ profile = null, user = null, dataSource = n
     waMap.invalidateSize();
 
     const recs = waCheckedRecords();
-    const hints = [];
     const bounds = [];
-
-    if (recs.length === 0) {
-      waPickerHint.textContent = "Pilih minimal satu daerah terlebih dahulu.";
+    if (!recs.length) {
+      waPickerHint.textContent = "Pilih minimal satu daerah.";
       waMap.setView(DEFAULT_CENTER, DEFAULT_ZOOM, { animate: false });
       return;
     }
 
+    waPickerHint.textContent = "Ketuk titik di peta untuk memilih.";
+
     if (wa.includePdl) {
       const pdl = getWaPdl();
-      if (!pdl) {
-        wa.pdlSelected = false;
-        hints.push("Titik PDL belum diatur, jadi belum ada yang bisa dikirim.");
-      } else {
-        const marker = L.marker([pdl.lat, pdl.lng], {
-          icon: pointIcon("pdl", { selectable: true, selected: wa.pdlSelected }),
-          keyboard: false,
-          zIndexOffset: 500
-        });
+      if (pdl) {
+        const marker = L.marker([pdl.lat, pdl.lng], { icon: pointIcon("pdl", { selectable: true, selected: wa.pdlSelected }), keyboard: false, zIndexOffset: 500 });
         marker.bindTooltip(escapeHtml(pdl.nama), { direction: "top", offset: [0, -14] });
         marker.on("click", () => {
           wa.pdlSelected = !wa.pdlSelected;
@@ -1518,99 +1383,77 @@ export function createLuarKotaPage({ profile = null, user = null, dataSource = n
         });
         marker.addTo(waLayer);
         bounds.push(L.latLngBounds([pdl.lat, pdl.lng], [pdl.lat, pdl.lng]));
-        hints.push("Ketuk titik PDL di peta untuk memilih atau membatalkan.");
       }
     }
 
     if (wa.includeParkir) {
-      const list = getWaParkirList();
-      if (list.length === 0) {
-        hints.push("Daerah yang dipilih belum punya titik parkir.");
-      } else {
-        list.forEach((item) => {
-          const selected = wa.parkirSelected.has(item.key);
-          const marker = L.marker([item.point.lat, item.point.lng], {
-            icon: pointIcon("parkir", { selectable: true, selected }),
-            keyboard: false
-          });
-          marker.bindTooltip(escapeHtml(item.point.nama), { direction: "top", offset: [0, -14] });
-          marker.on("click", () => {
-            if (wa.parkirSelected.has(item.key)) wa.parkirSelected.delete(item.key);
-            else wa.parkirSelected.add(item.key);
-            marker.setIcon(pointIcon("parkir", { selectable: true, selected: wa.parkirSelected.has(item.key) }));
-            updateWaPreview();
-          });
-          marker.addTo(waLayer);
-          bounds.push(L.latLngBounds([item.point.lat, item.point.lng], [item.point.lat, item.point.lng]));
+      getWaParkirList().forEach((item) => {
+        const selected = wa.parkirSelected.has(item.key);
+        const marker = L.marker([item.point.lat, item.point.lng], { icon: pointIcon("parkir", { selectable: true, selected }), keyboard: false });
+        marker.bindTooltip(escapeHtml(item.point.nama), { direction: "top", offset: [0, -14] });
+        marker.on("click", () => {
+          if (wa.parkirSelected.has(item.key)) wa.parkirSelected.delete(item.key);
+          else wa.parkirSelected.add(item.key);
+          marker.setIcon(pointIcon("parkir", { selectable: true, selected: wa.parkirSelected.has(item.key) }));
+          updateWaPreview();
         });
-        hints.push("Ketuk titik parkir di peta untuk memilih atau membatalkan.");
-      }
+        marker.addTo(waLayer);
+        bounds.push(L.latLngBounds([item.point.lat, item.point.lng], [item.point.lat, item.point.lng]));
+      });
     }
 
-    waPickerHint.textContent = hints.join(" ");
-
-    if (bounds.length > 0) {
+    if (bounds.length) {
       const gb = bounds.reduce((acc, b) => acc.extend(b), L.latLngBounds(bounds[0].getSouthWest(), bounds[0].getNorthEast()));
       waMap.fitBounds(gb, { padding: [34, 34], maxZoom: 15, animate: false });
     } else {
+      waPickerHint.textContent = "Tidak ada titik yang bisa dipilih.";
       waMap.setView(DEFAULT_CENTER, DEFAULT_ZOOM, { animate: false });
     }
   }
 
   function updateWaPreview() {
-    const recs = waCheckedRecords();
-    const entries = recs.map((rec) => ({
+    const entries = waCheckedRecords().map((rec) => ({
       nama: rec.nama,
       mymaps_url: rec.mymaps_url,
       koordinat: rec.koordinat,
-      parkir: wa.includeParkir
-        ? rec.parkir.filter((p) => wa.parkirSelected.has(`${rec.id}:${p.id}`))
-        : [],
+      parkir: wa.includeParkir ? rec.parkir.filter((p) => wa.parkirSelected.has(`${rec.id}:${p.id}`)) : [],
       pdl: wa.includePdl && wa.pdlSelected ? eventPdl() : null
     }));
-
-    const msg = buildWhatsAppMessage({
+    wa.message = buildWhatsAppMessage({
       entries,
       includeDaerah: wa.includeDaerah,
       includePdl: wa.includePdl,
       includeParkir: wa.includeParkir
     });
-
-    wa.message = msg;
-    waPreview.textContent = msg;
-    waSendBtn.disabled = !msg;
-    waCopyBtn.disabled = !msg;
+    waPreview.textContent = wa.message;
+    waSendBtn.disabled = !wa.message;
+    waCopyBtn.disabled = !wa.message;
   }
 
-  function openWaModal(recordId) {
-    const targetId = recordId || eventRecords()[0]?.id;
-    const rec = eventRecords().find((r) => r.id === targetId);
-    if (!rec) return;
-
+  function openWaModal() {
+    const targetId = eventRecords()[0]?.id;
+    if (!targetId) {
+      toast("Belum ada daerah di event ini.", "warning");
+      return;
+    }
     wa.daerahIds = new Set([targetId]);
     wa.includeDaerah = true;
     wa.includePdl = false;
     wa.includeParkir = false;
     wa.pdlSelected = false;
     wa.parkirSelected = new Set();
-
     waOptDaerah.checked = true;
     waOptPdl.checked = false;
     waOptParkir.checked = false;
 
     waOpen = true;
     waModal.classList.remove("hidden");
-
     renderWaDaerahList();
     renderWaOptionsState();
     renderWaPicker();
     updateWaPreview();
-
     requestAnimationFrame(() => {
-      if (waMap) {
-        waMap.invalidateSize();
-        renderWaPicker();
-      }
+      if (waMap) { waMap.invalidateSize(); renderWaPicker(); }
       waClose.focus();
     });
   }
@@ -1623,40 +1466,39 @@ export function createLuarKotaPage({ profile = null, user = null, dataSource = n
 
   function refreshWaModal() {
     const activeIds = new Set(eventRecords().map((r) => r.id));
-    [...wa.daerahIds].forEach((id) => {
-      if (!activeIds.has(id)) wa.daerahIds.delete(id);
-    });
-    pruneWaParkirSelection();
-    if (wa.includePdl) wa.pdlSelected = wa.pdlSelected && Boolean(getWaPdl());
+    [...wa.daerahIds].forEach((id) => { if (!activeIds.has(id)) wa.daerahIds.delete(id); });
+    pruneWaSelection();
     renderWaDaerahList();
     renderWaOptionsState();
     renderWaPicker();
     updateWaPreview();
   }
 
-  function onExternalDrawRequest(e) {
-    if (!bagianEnabled || !session.isEditor) return;
-    const date = e?.detail?.date || "";
-    const daerahId = e?.detail?.daerahId || "";
-    if (date && events.some((ev) => ev.date === date) && date !== selectedDate) {
-      selectedDate = date;
-      selectedId = daerahId || null;
-      selectedBagianId = null;
-      lastDetailKey = "";
-      activePointKey = "";
-      visibleKey = "";
-      if (lkEventSelect) lkEventSelect.value = selectedDate;
-      onDataChanged();
-    }
-    setTimeout(() => startDraw(daerahId), 90);
+  // === EVENT HANDLERS ===
+  function onDocKeydown(e) {
+    if (e.key !== "Escape") return;
+    if (draw.active) { cancelDraw(); return; }
+    if (waOpen) closeWaModal();
   }
 
-  // === EVENT ===
-  function bindEvents() {
-    if (bagianDomBound) return;
-    bagianDomBound = true;
+  async function onDocClick(e) {
+    const btn = e.target.closest("[data-lk-copy]");
+    if (!btn) return;
+    e.preventDefault();
+    const ok = await copyText(btn.dataset.lkCopy);
+    toast(ok ? "Link disalin." : "Gagal menyalin link.", ok ? "success" : "error");
+  }
 
-    lkRetryBtn.addEventListener("click", () => ensureStore().then(() => subscribeData()));
+  function pausePage() {
+    if (waOpen) closeWaModal();
+    if (draw.active) cancelDraw(false);
+    pendingDraw = null;
+    stopListening();
+    document.body.classList.remove("lk-bagian-screen");
+  }
+
+  function bindEvents() {
+    lkRetryBtn?.addEventListener("click", () => ensureStore().then(() => { startListening(); }));
 
     lkEventSelect?.addEventListener("change", () => {
       if (lkEventSelect.value === selectedDate) return;
@@ -1674,36 +1516,21 @@ export function createLuarKotaPage({ profile = null, user = null, dataSource = n
     });
 
     lkList.addEventListener("click", (e) => {
-      const waLink = e.target.closest("a[data-lk-wa]");
-      if (waLink) {
-        e.stopPropagation();
-        return;
-      }
-      const card = e.target.closest(".lk-card");
-      if (card && !e.target.closest("a, button")) selectRecord(card.dataset.lkId, { focus: true });
+      const card = e.target.closest("[data-lk-id]");
+      if (card) selectRecord(card.dataset.lkId, { focus: true, openPopup: true });
     });
 
-    lkList.addEventListener("keydown", (e) => {
-      if (e.key !== "Enter" && e.key !== " ") return;
-      const card = e.target.closest(".lk-card");
-      if (!card || e.target.closest("a, button")) return;
-      e.preventDefault();
-      selectRecord(card.dataset.lkId, { focus: true });
+    lkDetail.addEventListener("focusin", (e) => {
+      if (e.target && e.target.id === "lkBagianPetugasInput") ensureMemberNames();
     });
 
-    lkDetail?.addEventListener("click", (e) => {
+    lkDetail.addEventListener("click", (e) => {
       const accBtn = e.target.closest("[data-lk-acc]");
       if (accBtn) {
         const key = accBtn.dataset.lkAcc;
-        if (openAccSection === key) {
-          openAccSection = null;
-          renderDetail();
-        } else {
-          openAccSection = key;
-          if (key !== "penugasan") inlineBagianId = null;
-          renderDetail();
-          lkListCol?.scrollTo({ top: 0, behavior: "smooth" });
-        }
+        openAccSection = openAccSection === key ? null : key;
+        if (key !== "penugasan" || openAccSection === null) inlineBagianId = null;
+        renderDetail();
         return;
       }
       const rowBagianBtn = e.target.closest("[data-lk-row-bagian]");
@@ -1713,15 +1540,13 @@ export function createLuarKotaPage({ profile = null, user = null, dataSource = n
           inlineBagianId = null;
           renderDetail();
         } else {
-          inlineBagianId = bid;
-          selectBagian(bid, { focus: true });
+          selectBagian(bid, { focus: true, openPopup: true, expandMobile: true });
         }
         return;
       }
       const selBagian = e.target.closest("[data-lk-select-bagian]");
       if (selBagian) {
-        selectBagian(selBagian.dataset.lkSelectBagian, { focus: true });
-        lkListCol?.scrollTo({ top: 0, behavior: "smooth" });
+        selectBagian(selBagian.dataset.lkSelectBagian, { focus: true, openPopup: true });
         return;
       }
       const savePet = e.target.closest("[data-lk-save-petugas]");
@@ -1729,22 +1554,11 @@ export function createLuarKotaPage({ profile = null, user = null, dataSource = n
         handleSavePetugas(savePet.dataset.lkSavePetugas, null, savePet);
         return;
       }
-      const clearPet = e.target.closest("[data-lk-clear-petugas]");
-      if (clearPet) {
-        handleSavePetugas(clearPet.dataset.lkClearPetugas, "", null);
-        return;
-      }
-      const fitDaerah = e.target.closest("[data-lk-fit-daerah]");
-      if (fitDaerah) {
-        focusRecord(fitDaerah.dataset.lkFitDaerah);
-        return;
-      }
       const row = e.target.closest("[data-lk-place]");
       if (!row) return;
       if (row.dataset.lkPdl) {
         const pdl = eventPdl();
-        if (!pdl || !pdlMarker) return;
-        focusPlacePopup([pdl.lat, pdl.lng], pdlMarker, "pdl");
+        if (pdl && pdlMarker) focusPlacePopup([pdl.lat, pdl.lng], pdlMarker, "pdl");
         return;
       }
       const key = row.dataset.lkParkir || "";
@@ -1756,61 +1570,39 @@ export function createLuarKotaPage({ profile = null, user = null, dataSource = n
       const point = rec ? rec.parkir.find((p) => p.id === parkirId) : null;
       const entry = recordLayers.get(recId);
       const found = entry ? entry.parkir.find((item) => item.id === parkirId) : null;
-      if (!point || !found) return;
-      focusPlacePopup([point.lat, point.lng], found.layer, key);
+      if (point && found) focusPlacePopup([point.lat, point.lng], found.layer, key);
     });
 
-    lkDetail?.addEventListener("keydown", (e) => {
-      if (e.key === "Enter" && e.target && e.target.id === "lkBagianPetugasInput") {
-        e.preventDefault();
-        const card = lkDetail.querySelector(`[data-bagian-card="${CSS.escape(inlineBagianId || selectedBagianId || "")}"]`) || lkDetail.querySelector("[data-bagian-card]");
-        const bid = card?.dataset.bagianCard || selectedBagianId;
-        if (bid) handleSavePetugas(bid, null, card?.querySelector("[data-lk-save-petugas]") || lkDetail.querySelector("[data-lk-save-petugas]"));
-      }
+    lkDetail.addEventListener("keydown", (e) => {
+      if (e.key !== "Enter" || !e.target || e.target.id !== "lkBagianPetugasInput") return;
+      e.preventDefault();
+      const bid = selectedBagianId || inlineBagianId;
+      const btn = bid ? lkDetail.querySelector(`[data-lk-save-petugas="${CSS.escape(bid)}"]`) : null;
+      if (bid) handleSavePetugas(bid, null, btn);
     });
 
     lkPrevBtn?.addEventListener("click", () => stepDaerah(-1));
     lkNextBtn?.addEventListener("click", () => stepDaerah(1));
     lkFitAllBtn?.addEventListener("click", () => fitAll({ clearSelection: true }));
-    lkWaAllBtn?.addEventListener("click", () => openWaModal(null));
+    lkWaAllBtn?.addEventListener("click", openWaModal);
 
-    // Toolbar bagian & toolbar menggambar (delegasi di lkSection)
-    lkSection?.addEventListener("click", (e) => {
+    lkSection.addEventListener("click", (e) => {
       if (e.target.closest("#lkDrawUndoBtn")) {
         if (draw.points.length) { draw.points.pop(); renderDraftPoly(); renderDrawToolbar(); }
-        return;
+      } else if (e.target.closest("#lkDrawFinishBtn")) {
+        finishDraw();
+      } else if (e.target.closest("#lkDrawCancelBtn")) {
+        cancelDraw();
       }
-      if (e.target.closest("#lkDrawFinishBtn")) { finishDraw(); return; }
-      if (e.target.closest("#lkDrawCancelBtn")) { cancelDraw(); return; }
     });
 
-    document.addEventListener("keydown", (e) => {
-      if (e.key !== "Escape") return;
-      if (draw.active) { cancelDraw(); return; }
-      if (waOpen) closeWaModal();
-    });
-
-    // Permintaan menggambar dari halaman Kelola Luar Kota (panel Atur Bagian Daerah)
+    document.addEventListener("keydown", onDocKeydown);
+    document.addEventListener("click", onDocClick);
     window.addEventListener("terita:lk-start-draw", onExternalDrawRequest);
+    window.addEventListener("terita:themechange", onThemeChange);
 
-    // Tombol "Salin link" di popup peta
-    document.addEventListener("click", async (e) => {
-      const btn = e.target.closest("[data-lk-copy]");
-      if (!btn) return;
-      e.preventDefault();
-      const ok = await copyText(btn.dataset.lkCopy);
-      toast(ok ? "Link disalin." : "Gagal menyalin link.", ok ? "success" : "error");
-    });
-
-    // Modal Kirim WA
-    waClose.addEventListener("click", closeWaModal);
-    waModal.addEventListener("click", (e) => {
-      if (e.target === waModal) closeWaModal();
-    });
-    document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape" && waOpen) closeWaModal();
-    });
-
+    waClose?.addEventListener("click", closeWaModal);
+    waModal.addEventListener("click", (e) => { if (e.target === waModal) closeWaModal(); });
     waDaerahList.addEventListener("change", (e) => {
       const cb = e.target.closest("[data-wa-daerah]");
       if (!cb) return;
@@ -1818,79 +1610,88 @@ export function createLuarKotaPage({ profile = null, user = null, dataSource = n
       if (cb.checked) wa.daerahIds.add(id);
       else wa.daerahIds.delete(id);
       cb.closest(".wa-daerah-row")?.classList.toggle("is-checked", cb.checked);
-      pruneWaParkirSelection();
-      if (wa.includePdl) wa.pdlSelected = wa.pdlSelected && Boolean(getWaPdl());
+      pruneWaSelection();
       renderWaPicker();
       updateWaPreview();
     });
-
-    waOptDaerah.addEventListener("change", () => {
+    waOptDaerah?.addEventListener("change", () => {
       wa.includeDaerah = waOptDaerah.checked;
       renderWaOptionsState();
       updateWaPreview();
     });
-
-    waOptPdl.addEventListener("change", () => {
+    waOptPdl?.addEventListener("change", () => {
       wa.includePdl = waOptPdl.checked;
       if (wa.includePdl) wa.pdlSelected = Boolean(getWaPdl());
       renderWaOptionsState();
       renderWaPicker();
       updateWaPreview();
     });
-
-    waOptParkir.addEventListener("change", () => {
+    waOptParkir?.addEventListener("change", () => {
       wa.includeParkir = waOptParkir.checked;
       if (!wa.includeParkir) wa.parkirSelected.clear();
       renderWaOptionsState();
       renderWaPicker();
       updateWaPreview();
     });
-
-    waSendBtn.addEventListener("click", () => {
-      if (!wa.message) return;
-      window.open(buildWhatsAppUrl(wa.message), "_blank", "noopener");
+    waSendBtn?.addEventListener("click", () => {
+      if (wa.message) window.open(buildWhatsAppUrl(wa.message), "_blank", "noopener");
     });
-
-    waCopyBtn.addEventListener("click", async () => {
+    waCopyBtn?.addEventListener("click", async () => {
       if (!wa.message) return;
       const ok = await copyText(wa.message);
-      toast(ok ? "Teks pesan disalin." : "Gagal menyalin teks.", ok ? "success" : "error");
+      toast(ok ? "Teks disalin." : "Gagal menyalin teks.", ok ? "success" : "error");
     });
   }
 
-  // === MULAI ===
-  lkOffManageBtn.textContent = `Buka Kelola ${LUAR_KOTA_LABEL}`;
+  function onThemeChange() {
+    if (map && !lkContent.classList.contains("hidden")) updateSelectionStyles();
+  }
+
+  lkOffManageBtn.textContent = `Kelola ${LUAR_KOTA_LABEL}`;
   ensureBagianDom();
   bindEvents();
-  ensureStore().then(() => subscribeData()).catch((err) => {
-    flagsKnown = true;
-    eventsKnown = true;
-    featureActive = true;
-    eventsError = err?.message || "Tidak bisa memuat koneksi database";
-    lkErrorText.textContent = `Data ${LUAR_KOTA_LABEL} tidak bisa dimuat (${eventsError}).`;
-    showPanel("error");
-  });
-
-  window.addEventListener("terita:themechange", () => {
-    if (map && !lkContent.classList.contains("hidden")) updateSelectionStyles();
-  });
+  ensureStore()
+    .then(() => startListening())
+    .catch((err) => {
+      console.warn("Luar Kota store failed:", err);
+      eventsError = "store_error";
+      eventsKnown = true;
+      flagsKnown = true;
+      featureActive = true;
+      onDataChanged();
+    });
 
   return {
     refresh() {
       measureLayoutVars();
-      if (!map || lkContent.classList.contains("hidden")) return;
+      startListening();
+      syncBodyMode();
       requestAnimationFrame(() => {
-        map.invalidateSize();
-        renderMap();
+        if (map && !lkContent.classList.contains("hidden")) {
+          map.invalidateSize();
+          if (!visibleKey) renderMap();
+        }
       });
     },
+    pause() {
+      pausePage();
+    },
     destroy() {
-      if (draw.active) cancelDraw(false);
-      if (immersiveObserver) { immersiveObserver.disconnect(); immersiveObserver = null; }
+      pausePage();
+      if (initialFitTimer) clearTimeout(initialFitTimer)
       window.removeEventListener("resize", onWindowResize);
       window.removeEventListener("terita:lk-start-draw", onExternalDrawRequest);
-      document.body.classList.remove("lk-bagian-screen");
-      resetSubscriptions();
+      window.removeEventListener("terita:themechange", onThemeChange);
+      document.removeEventListener("keydown", onDocKeydown);
+      document.removeEventListener("click", onDocClick);
+      lkDrawBar?.remove();
+      labelToggleBtn?.remove();
+      if (waMap) { waMap.remove(); waMap = null; }
+      if (map) { map.remove(); map = null; }
+      clearLocalState();
+      lkSection.classList.remove("bagian-ui");
     }
   };
+
+
 }

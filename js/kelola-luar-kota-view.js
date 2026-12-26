@@ -424,7 +424,7 @@ function onDataChanged() {
   if (eventsError) {
     bagianPanel?.update({ visible: false });
     showKlPanel("error");
-    klErrorText.textContent = `Data ${LUAR_KOTA_LABEL} tidak bisa dibaca (${eventsError}). Pastikan database.rules.json sudah dipublikasikan dan koneksi internet tersambung.`;
+    klErrorText.textContent = `Data ${LUAR_KOTA_LABEL} tidak bisa dibaca. Periksa koneksi internet lalu muat ulang.`;
     return;
   }
   showKlPanel("content");
@@ -527,13 +527,12 @@ function renderPdlCard() {
   const ro = isReadOnly();
   if (!pdl) {
     klPdlBody.innerHTML = ro
-      ? `<div class="lk-empty">Belum ada titik PDL.</div>`
-      : `<div class="lk-empty">Belum ada titik PDL.
-      <br><button type="button" class="btn btn-primary btn-sm" data-pdl-action="set">Atur PDL</button></div>`;
+      ? `<div class="lk-empty">Belum ada titik kumpul.</div>`
+      : `<div class="lk-empty">Belum ada titik kumpul. <button type="button" class="btn btn-primary btn-sm" data-pdl-action="set">Atur</button></div>`;
     return;
   }
   klPdlBody.innerHTML = `<div class="kl-pdl-row">
-    <span class="lk-pill lk-pill-pdl">PDL</span>
+    <span class="lk-pill lk-pill-pdl">Titik Kumpul</span>
     <div class="kl-pdl-info">
       <div class="kl-pdl-name">${escapeHtml(pdl.nama)}</div>
       <div class="kl-pdl-coord">${escapeHtml(formatCoord(pdl.lat, pdl.lng))}</div>
@@ -557,15 +556,15 @@ function handlePdlAction(action) {
   const date = selectedDate;
   if (action === "rename") {
     openTextModal({
-      title: "Ubah Nama PDL",
+      title: "Ubah Nama Titik Kumpul",
       label: "Nama",
       value: pdl.nama,
       maxLength: MAX_NAME_LENGTH,
       onSave: async (val) => {
         if (val === pdl.nama) return true;
         await set(ref(db, eventPdlPath(date)), { nama: val, lat: pdl.lat, lng: pdl.lng });
-        logAudit(`Ubah Nama PDL ${LUAR_KOTA_LABEL}`, {}, `PDL: ${val}`);
-        toast("Nama PDL diperbarui.", "success");
+        logAudit(`Ubah Nama Titik Kumpul ${LUAR_KOTA_LABEL}`, {}, `Titik Kumpul: ${val}`);
+        toast("Nama titik kumpul diperbarui.", "success");
         return true;
       }
     });
@@ -573,14 +572,14 @@ function handlePdlAction(action) {
   }
   if (action === "delete") {
     openConfirm({
-      title: "Hapus titik PDL?",
-      text: "Titik PDL akan dihapus dari event ini.",
+      title: "Hapus titik kumpul?",
+      text: "Titik kumpul akan dihapus dari tanggal ini.",
       okText: "Hapus",
       okClass: "btn-danger",
       onConfirm: async () => {
         await remove(ref(db, eventPdlPath(date)));
-        logAudit(`Hapus PDL ${LUAR_KOTA_LABEL}`, {}, "Titik PDL dihapus.");
-        toast("Titik PDL dihapus.", "success");
+        logAudit(`Hapus Titik Kumpul ${LUAR_KOTA_LABEL}`, {}, "Titik kumpul dihapus.");
+        toast("Titik kumpul dihapus.", "success");
       }
     });
   }
@@ -638,10 +637,10 @@ function openPdlModal() {
   pdlModalOpen = true;
   pdlDate = selectedDate;
   pdlPick = pdl ? { lat: pdl.lat, lng: pdl.lng } : null;
-  pdlModalTitle.textContent = pdl ? "Pindah PDL" : "Atur PDL";
-  pdlNameInput.value = pdl?.nama || "PDL";
+  pdlModalTitle.textContent = pdl ? "Pindah Titik Kumpul" : "Atur Titik Kumpul";
+  pdlNameInput.value = pdl?.nama || "Titik Kumpul";
   pdlSaveBtn.disabled = !pdlPick;
-  pdlSaveBtn.textContent = "Simpan";
+  pdlSaveBtn.textContent = "Simpan Titik Kumpul";
   pdlModal.classList.remove("hidden");
   initPdlMap();
   requestAnimationFrame(() => {
@@ -657,18 +656,18 @@ function closePdlModal() {
   pdlModalOpen = false;
   pdlModal.classList.add("hidden");
   pdlSaveBtn.disabled = false;
-  pdlSaveBtn.textContent = "Simpan";
+  pdlSaveBtn.textContent = "Simpan Titik Kumpul";
 }
 
 async function savePdl() {
   const name = pdlNameInput.value.trim().slice(0, MAX_NAME_LENGTH);
   if (!name) {
-    toast("Nama titik PDL wajib diisi.", "error");
+    toast("Nama titik kumpul wajib diisi.", "error");
     pdlNameInput.focus();
     return;
   }
   if (!pdlPick) {
-    toast("Klik peta untuk memilih lokasi PDL.", "error");
+    toast("Klik peta untuk memilih lokasi titik kumpul.", "error");
     return;
   }
   const wasExisting = Boolean(pdlOf(pdlDate || selectedDate));
@@ -677,18 +676,18 @@ async function savePdl() {
   try {
     await set(ref(db, eventPdlPath(pdlDate || selectedDate)), { nama: name, lat: pdlPick.lat, lng: pdlPick.lng });
     logAudit(
-      wasExisting ? `Pindah Titik PDL ${LUAR_KOTA_LABEL}` : `Atur Titik PDL ${LUAR_KOTA_LABEL}`,
+      wasExisting ? `Pindah Titik Kumpul ${LUAR_KOTA_LABEL}` : `Atur Titik Kumpul ${LUAR_KOTA_LABEL}`,
       {},
       `${name} — ${formatCoord(pdlPick.lat, pdlPick.lng)}`
     );
-    toast("Titik PDL disimpan.", "success");
+    toast("Titik kumpul disimpan.", "success");
     pdlModalOpen = false;
     pdlModal.classList.add("hidden");
   } catch (err) {
-    toast(`Gagal menyimpan PDL: ${err?.message || "coba lagi"}`, "error");
+    toast(`Gagal menyimpan titik kumpul: ${err?.message || "coba lagi"}`, "error");
   } finally {
     pdlSaveBtn.disabled = false;
-    pdlSaveBtn.textContent = "Simpan";
+    pdlSaveBtn.textContent = "Simpan Titik Kumpul";
   }
 }
 
@@ -837,7 +836,7 @@ function syncParkirView() {
       keyboard: false,
       zIndexOffset: -100
     })
-      .bindTooltip(`PDL: ${escapeHtml(pkPdl.nama)}`, { direction: "top", offset: [0, -14] })
+      .bindTooltip(`Titik Kumpul: ${escapeHtml(pkPdl.nama)}`, { direction: "top", offset: [0, -14] })
       .addTo(pk.layer);
   }
 
@@ -1028,20 +1027,20 @@ function importPdlNotesHtml(item) {
   const curPdl = eventPdl();
   if (!pdl) {
     if (curPdl) {
-      return `<div class="imp-note">Pakai PDL: <strong>${escapeHtml(curPdl.nama)}</strong>.</div>`;
+      return `<div class="imp-note">Titik kumpul tetap: <strong>${escapeHtml(curPdl.nama)}</strong>.</div>`;
     }
-    return `<div class="imp-note is-warn">Belum ada titik PDL. Atur di kartu <strong>Titik PDL</strong>.</div>`;
+    return `<div class="imp-note is-warn">Belum ada titik kumpul. Atur di kartu <strong>Titik Kumpul</strong>.</div>`;
   }
   if (!curPdl) {
-    return `<div class="imp-note">Atur PDL dari peta: <strong>${escapeHtml(pdl.nama)}</strong> (${escapeHtml(formatCoord(pdl.lat, pdl.lng))}).</div>`;
+    return `<div class="imp-note">Titik kumpul dari peta: <strong>${escapeHtml(pdl.nama)}</strong>.</div>`;
   }
   if (samePoint(curPdl, pdl)) {
-    return `<div class="imp-note">PDL sama (<strong>${escapeHtml(curPdl.nama)}</strong>).</div>`;
+    return `<div class="imp-note">Titik kumpul sama (<strong>${escapeHtml(curPdl.nama)}</strong>).</div>`;
   }
-  return `<div class="imp-note is-warn">PDL berbeda. Pilih yang dipakai:</div>
+  return `<div class="imp-note is-warn">Titik kumpul berbeda:</div>
     <div class="imp-pdl-choice">
-      <label class="imp-radio"><input type="radio" name="impPdl_${item.id}" value="keep" ${item.pdlChoice !== "replace" ? "checked" : ""} /><span>Pakai PDL saat ini (${escapeHtml(curPdl.nama)} — ${escapeHtml(formatCoord(curPdl.lat, curPdl.lng))})</span></label>
-      <label class="imp-radio"><input type="radio" name="impPdl_${item.id}" value="replace" ${item.pdlChoice === "replace" ? "checked" : ""} /><span>Ganti PDL (${escapeHtml(pdl.nama)} — ${escapeHtml(formatCoord(pdl.lat, pdl.lng))})</span></label>
+      <label class="imp-radio"><input type="radio" name="impPdl_${item.id}" value="keep" ${item.pdlChoice !== "replace" ? "checked" : ""} /><span>Pakai yang sekarang (${escapeHtml(curPdl.nama)} — ${escapeHtml(formatCoord(curPdl.lat, curPdl.lng))})</span></label>
+      <label class="imp-radio"><input type="radio" name="impPdl_${item.id}" value="replace" ${item.pdlChoice === "replace" ? "checked" : ""} /><span>Pakai dari peta (${escapeHtml(pdl.nama)} — ${escapeHtml(formatCoord(pdl.lat, pdl.lng))})</span></label>
     </div>`;
 }
 
@@ -1297,25 +1296,25 @@ async function saveNewImport(item) {
 
     const updates = { [daerahItemPath(date, newKey)]: record };
     const curPdl = pdlOf(date);
-    let pdlNote = "Tanpa PDL.";
+    let pdlNote = "Tanpa titik kumpul.";
     if (item.parsed.pdl) {
       const pdl = {
-        nama: item.parsed.pdl.nama || "PDL",
+        nama: item.parsed.pdl.nama || "Titik Kumpul",
         lat: Number(item.parsed.pdl.lat),
         lng: Number(item.parsed.pdl.lng)
       };
       if (!curPdl) {
         updates[eventPdlPath(date)] = pdl;
-        pdlNote = "PDL diatur dari peta.";
+        pdlNote = "Titik kumpul diatur dari peta.";
       } else if (!samePoint(curPdl, pdl)) {
         if (item.pdlChoice === "replace") {
           updates[eventPdlPath(date)] = pdl;
-          pdlNote = "PDL diganti dari peta.";
+          pdlNote = "Titik kumpul diganti.";
         } else {
-          pdlNote = "PDL dipertahankan.";
+          pdlNote = "Titik kumpul dipertahankan.";
         }
       } else {
-        pdlNote = "PDL sama.";
+        pdlNote = "Titik kumpul sama.";
       }
     }
 
@@ -1392,15 +1391,15 @@ function updateRePdlChoiceVisibility() {
   const conflict = curPdl && !samePoint(curPdl, parsed.pdl);
   if (conflict) {
     if (checked) {
-      rePdlNote.textContent = "PDL berbeda. Pilih yang dipakai:";
+      rePdlNote.textContent = "Titik kumpul berbeda:";
       rePdlNote.className = "re-status";
       rePdlChoice.classList.remove("hidden");
-      rePdlKeepText.textContent = `Pakai PDL saat ini (${curPdl.nama} — ${formatCoord(curPdl.lat, curPdl.lng)})`;
-      rePdlReplaceText.textContent = `Ganti PDL (${parsed.pdl.nama} — ${formatCoord(parsed.pdl.lat, parsed.pdl.lng)})`;
+      rePdlKeepText.textContent = `Pakai yang sekarang (${curPdl.nama} — ${formatCoord(curPdl.lat, curPdl.lng)})`;
+      rePdlReplaceText.textContent = `Pakai dari peta (${parsed.pdl.nama} — ${formatCoord(parsed.pdl.lat, parsed.pdl.lng)})`;
       rePdlKeep.checked = re.pdlChoice !== "replace";
       rePdlReplace.checked = re.pdlChoice === "replace";
     } else {
-      rePdlNote.textContent = `Pakai PDL (${curPdl.nama}).`;
+      rePdlNote.textContent = `Titik kumpul: ${curPdl.nama}.`;
       rePdlNote.className = "re-status";
       rePdlChoice.classList.add("hidden");
     }
@@ -1408,13 +1407,13 @@ function updateRePdlChoiceVisibility() {
   }
   if (!curPdl) {
     rePdlNote.textContent = checked
-      ? "Atur PDL dari peta ini."
-      : "PDL tidak diubah.";
+      ? "Titik kumpul diatur dari peta ini."
+      : "Titik kumpul tidak diubah.";
     rePdlNote.className = "re-status" + (checked ? " is-ok" : "");
   } else {
     rePdlNote.textContent = checked
-      ? `PDL sama (${curPdl.nama}).`
-      : "PDL tidak diubah.";
+      ? `Titik kumpul sama (${curPdl.nama}).`
+      : "Titik kumpul tidak diubah.";
     rePdlNote.className = "re-status" + (checked ? " is-ok" : "");
   }
   rePdlChoice.classList.add("hidden");
@@ -1507,11 +1506,11 @@ function renderReimportPreview() {
     reRefreshPdl.checked = false;
     reRefreshPdl.disabled = true;
     reRefreshPdlWrap.classList.add("is-disabled");
-    reRefreshPdlSub.textContent = "Peta ini tidak punya PDL.";
+    reRefreshPdlSub.textContent = "Peta ini tanpa titik kumpul.";
     const curPdl = pdlOf(re.date);
     rePdlNote.textContent = curPdl
-      ? `Peta ini tidak punya PDL; pakai (${curPdl.nama}).`
-      : "Peta ini tidak punya PDL.";
+      ? `Peta tanpa titik kumpul, tetap pakai ${curPdl.nama}.`
+      : "Peta ini tanpa titik kumpul.";
     rePdlNote.className = "re-status";
   } else {
     re.refreshPdl = true;
@@ -1615,28 +1614,28 @@ async function saveReimport() {
 
     const refreshPdl = re.refreshPdl && reRefreshPdl.checked && !reRefreshPdl.disabled && Boolean(parsed.pdl);
     const curPdl = pdlOf(date);
-    let pdlNote = "PDL tidak diubah";
+    let pdlNote = "Titik kumpul tidak diubah";
     if (refreshPdl) {
       const pdl = {
-        nama: parsed.pdl.nama || "PDL",
+        nama: parsed.pdl.nama || "Titik Kumpul",
         lat: Number(parsed.pdl.lat),
         lng: Number(parsed.pdl.lng)
       };
       if (!curPdl) {
         updates[eventPdlPath(date)] = pdl;
-        pdlNote = "PDL diatur dari peta";
+        pdlNote = "Titik kumpul diatur dari peta";
       } else if (!samePoint(curPdl, pdl)) {
         if (re.pdlChoice === "replace") {
           updates[eventPdlPath(date)] = pdl;
-          pdlNote = "PDL diganti dari peta";
+          pdlNote = "Titik kumpul diganti";
         } else {
-          pdlNote = "PDL tetap";
+          pdlNote = "Titik kumpul dipertahankan";
         }
       } else {
-        pdlNote = "PDL sama";
+        pdlNote = "Titik kumpul sama";
       }
     } else if (!parsed.pdl) {
-      pdlNote = "KML tanpa PDL";
+      pdlNote = "KML tanpa titik kumpul";
     }
     notes.push(pdlNote);
 
@@ -1748,7 +1747,7 @@ function handleDeleteEvent() {
   const count = eventRecords().length;
   openConfirm({
     title: "Hapus event ini?",
-    text: `Event ${label} beserta ${count} daerah dan titik PDL-nya akan dihapus.`,
+    text: `Tanggal ${label} beserta ${count} daerah dan titik kumpulnya akan dihapus.`,
     okText: "Hapus Event",
     okClass: "btn-danger",
     onConfirm: async () => {
@@ -2046,9 +2045,7 @@ function bindEvents() {
     onDrawRequest: ({ date, daerahId }) => {
       closeAllModals();
       if (typeof window.switchPage === "function") window.switchPage("pageLuarKota");
-      setTimeout(() => {
-        window.dispatchEvent(new CustomEvent("terita:lk-start-draw", { detail: { date, daerahId } }));
-      }, 130);
+      window.dispatchEvent(new CustomEvent("terita:lk-start-draw", { detail: { date, daerahId } }));
     }
   });
 

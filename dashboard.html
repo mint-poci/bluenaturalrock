@@ -382,12 +382,11 @@
           </div>
           <div class="lk-layout">
           <aside class="lk-list-col" aria-label="Daftar daerah luar kota">
+            <section class="lk-detail" id="lkDetail" aria-label="Detail lokasi luar kota"></section>
             <div class="lk-list-head">
-              <h2>Daftar Daerah</h2>
-              <span class="lk-count-pill" id="lkDaerahCount">0</span>
+              <h2>Daerah</h2>
             </div>
             <div class="lk-list" id="lkList"></div>
-            <section class="lk-detail" id="lkDetail" aria-label="Detail lokasi luar kota"></section>
           </aside>
 
           <section class="lk-map-col" aria-label="Peta daerah luar kota">
@@ -395,7 +394,7 @@
               <button type="button" class="lk-nav-btn" id="lkPrevBtn" aria-label="Daerah sebelumnya" title="Daerah sebelumnya">&#8249;</button>
               <div class="lk-nav-info">
                 <span class="lk-nav-label" id="lkNavLabel">Semua daerah</span>
-                <span class="lk-nav-sub" id="lkNavSub">—</span>
+                <span class="lk-nav-sub" id="lkNavSub"></span>
               </div>
               <button type="button" class="lk-nav-btn" id="lkNextBtn" aria-label="Daerah berikutnya" title="Daerah berikutnya">&#8250;</button>
               <button type="button" class="lk-nav-fit" id="lkFitAllBtn">Fit semua</button>
@@ -405,7 +404,7 @@
               <div class="lk-map-legend" aria-label="Legenda peta">
                 <span><i class="lk-lg-daerah"></i>Daerah</span>
                 <span><i class="lk-lg-parkir"></i>Parkir</span>
-                <span><i class="lk-lg-pdl"></i>PDL</span>
+                <span><i class="lk-lg-pdl"></i>Titik Kumpul</span>
               </div>
             </div>
           </section>
@@ -436,8 +435,8 @@
               </label>
               <label class="wa-option" for="waOptPdl">
                 <input type="checkbox" id="waOptPdl" />
-                <span class="wa-option-title">Titik PDL</span>
-                <span class="wa-option-sub">Lokasi PDL</span>
+                <span class="wa-option-title">Titik Kumpul</span>
+                <span class="wa-option-sub">Lokasi titik kumpul</span>
               </label>
               <label class="wa-option" for="waOptParkir">
                 <input type="checkbox" id="waOptParkir" />
@@ -516,7 +515,7 @@
 
       <!-- 3. PDL EVENT -->
       <section class="card" id="klPdlCard">
-        <h2><span class="kl-dot kl-dot-pdl" aria-hidden="true"></span>Titik PDL</h2>
+        <h2><span class="kl-dot kl-dot-pdl" aria-hidden="true"></span>Titik Kumpul</h2>
         <div id="klPdlBody"></div>
       </section>
 
@@ -544,13 +543,13 @@
   <div class="modal-backdrop hidden" id="pdlModal" role="dialog" aria-modal="true" aria-labelledby="pdlModalTitle">
     <div class="modal modal-wa">
       <div class="modal-head">
-        <h2 id="pdlModalTitle">Atur Titik PDL</h2>
+        <h2 id="pdlModalTitle">Atur Titik Kumpul</h2>
         <button type="button" class="modal-close" id="pdlClose" aria-label="Tutup">&times;</button>
       </div>
       <div class="modal-body">
         <div>
           <label for="pdlNameInput">Nama</label>
-          <input type="text" id="pdlNameInput" maxlength="120" placeholder="Contoh: PDL Tegal" />
+          <input type="text" id="pdlNameInput" maxlength="120" placeholder="Contoh: Titik Kumpul Tegal" />
         </div>
         <p class="wa-hint">Klik peta untuk menaruh titik.</p>
         <div class="re-map" id="pdlPickMap"></div>
@@ -558,7 +557,7 @@
       </div>
       <div class="modal-actions">
         <button type="button" class="btn btn-outline" id="pdlCancel">Batal</button>
-        <button type="button" class="btn btn-primary" id="pdlSaveBtn">Simpan PDL</button>
+        <button type="button" class="btn btn-primary" id="pdlSaveBtn">Simpan Titik Kumpul</button>
       </div>
     </div>
   </div>
@@ -623,8 +622,8 @@
             <label class="re-check" for="reRefreshPdl" id="reRefreshPdlWrap">
               <input type="checkbox" id="reRefreshPdl" checked />
               <span>
-                <span class="re-check-title">Perbarui titik PDL</span>
-                <span class="re-check-sub" id="reRefreshPdlSub">Pakai PDL dari peta ini.</span>
+                <span class="re-check-title">Perbarui titik kumpul</span>
+                <span class="re-check-sub" id="reRefreshPdlSub">Pakai titik kumpul dari peta ini.</span>
               </span>
             </label>
             <p class="re-status" id="rePdlNote"></p>
@@ -632,11 +631,11 @@
             <div class="re-pdl-choice hidden" id="rePdlChoice">
               <label class="imp-radio" for="rePdlKeep">
                 <input type="radio" name="rePdlChoice" id="rePdlKeep" value="keep" checked />
-                <span id="rePdlKeepText">Pakai PDL saat ini</span>
+                <span id="rePdlKeepText">Pakai yang sekarang</span>
               </label>
               <label class="imp-radio" for="rePdlReplace">
                 <input type="radio" name="rePdlChoice" id="rePdlReplace" value="replace" />
-                <span id="rePdlReplaceText">Ganti PDL</span>
+                <span id="rePdlReplaceText">Pakai dari peta</span>
               </label>
             </div>
           </div>

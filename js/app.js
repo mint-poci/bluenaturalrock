@@ -1167,9 +1167,10 @@ window.switchPage = function (pageId) {
     setTimeout(() => map.invalidateSize(), 80);
   }
   if (pageId === "pageBulk") renderBulkList();
+  if (pageId !== "pageLuarKota" && luarKotaPage) luarKotaPage.pause();
   if (pageId === "pageLuarKota") {
     ensureLuarKotaPage();
-    setTimeout(() => luarKotaPage?.refresh(), 60);
+    luarKotaPage?.refresh();
   }
   if (pageId === "pageKelolaLuarKota") {
     ensureKelolaLuarKotaPage();

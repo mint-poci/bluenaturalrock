@@ -184,8 +184,9 @@ export function bagianColorHex(bagian, fallbackIndex = 0) {
   return BAGIAN_PALETTE[fallbackIndex % BAGIAN_PALETTE.length];
 }
 
-export function pickNextBagianColor(existingBagian = []) {
-  return BAGIAN_PALETTE[existingBagian.length % BAGIAN_PALETTE.length];
+export function pickNextBagianColor(existing = 0) {
+  const count = Array.isArray(existing) ? existing.length : (Number(existing) || 0);
+  return BAGIAN_PALETTE[count % BAGIAN_PALETTE.length];
 }
 
 export function sortedEventBagian(bagianList = [], daerahList = []) {
@@ -332,30 +333,6 @@ export function parseBagianKml(xmlText, { parseXml = null } = {}) {
   return { ok: errors.length === 0, errors, warnings, docName, items };
 }
 
-// ---------- pesan WhatsApp penugasan ----------
-
-export function buildBagianWaMessage({ petugas = "", daerahNama = "", eventLabel = "", koordinat = [] } = {}) {
-  const c = polygonCentroid(koordinat);
-  if (!c) return "";
-  const la = Number(c.lat.toFixed(6));
-  const ln = Number(c.lng.toFixed(6));
-  const pointUrl = `https://maps.google.com/?q=${la},${ln}`;
-  const routeUrl = `https://www.google.com/maps/dir/?api=1&destination=${la},${ln}`;
-  const cleanPetugas = String(petugas || "").trim() || "(belum diisi)";
-  const lines = [
-    "*PENUGASAN BAGIAN LUAR KOTA*",
-    `👤 Petugas: *${cleanPetugas}*`
-  ];
-  if (daerahNama) lines.push(`📍 Daerah: ${daerahNama}`);
-  if (eventLabel) lines.push(`🗓️ Jadwal: ${eventLabel}`);
-  lines.push(`🗺️ Area bagian: ${pointUrl}`, `🧭 Rute: ${routeUrl}`);
-  return lines.join("\n");
-}
-
-export function buildBagianWaUrl(message) {
-  return `https://wa.me/?text=${encodeURIComponent(String(message || ""))}`;
-}
-
 // ---------- salin bagian antar event ----------
 
 /**
@@ -412,24 +389,17 @@ export function mymapsUrlWithCenter(url, lat, lng, zoom = 16) {
 }
 
 /**
- * Isi pesan WhatsApp saat tombol paperplane bagian ditekan:
- * - Jika mymaps_url bagian sudah diisi: MURNI link My Maps bagian itu saja.
- * - Jika belum diisi: fallback ke link My Maps daerah induk yang diarahkan ke area bagian
- *   (dengan catatan kecil bahwa link khusus bagian belum diatur), atau link titik Google Maps
- *   bila daerah induk juga belum punya My Maps.
+ * Tautan yang dikirim tombol paperplane bagian: link My Maps bagian bila sudah diisi,
+ * lalu My Maps daerah induk (diarahkan ke bagian), terakhir titik Google Maps.
  */
 export function buildBagianMymapsWaText(bagian, parentDaerah = null) {
   const ownUrl = normalizeMymapsUrl(bagian?.mymaps_url);
   if (ownUrl) return ownUrl;
-  const c = polygonCentroid(bagian?.koordinat || []);
-  if (!c) return normalizeMymapsUrl(parentDaerah?.mymaps_url) || "";
   const parentUrl = normalizeMymapsUrl(parentDaerah?.mymaps_url);
-  const note = "Link khusus bagian belum diatur. Sementara ini link daerah induk di area bagian:";
-  if (parentUrl) {
-    const centered = mymapsUrlWithCenter(parentUrl, c.lat, c.lng, 16);
-    return `${note}\n${centered}`;
-  }
-  return `${note}\n${googleMapsPointUrl(c.lat, c.lng)}`;
+  const c = polygonCentroid(bagian?.koordinat || []);
+  if (parentUrl && c) return mymapsUrlWithCenter(parentUrl, c.lat, c.lng, 16);
+  if (parentUrl) return parentUrl;
+  return c ? googleMapsPointUrl(c.lat, c.lng) : "";
 }
 
 function xmlEscape(value) {
@@ -461,8 +431,8 @@ export function buildBagianSingleKml({ petugas = "", daerahNama = "", koordinat 
   const last = closed[closed.length - 1];
   if (first[0] !== last[0] || first[1] !== last[1]) closed.push([first[0], first[1]]);
   const coordsText = closed.map((p) => `${p[1]},${p[0]},0`).join(" ");
-  const label = String(petugas || "").trim() || "Bagian (belum ditugaskan)";
-  const desc = daerahNama ? `Daerah induk: ${daerahNama}` : "Bagian Luar Kota Terita";
+  const label = String(petugas || "").trim() || "Bagian belum ditugaskan";
+  const desc = daerahNama ? `Daerah: ${daerahNama}` : "Luar Kota";
   const styleId = "styleBagian";
   return [
     '<?xml version="1.0" encoding="UTF-8"?>',

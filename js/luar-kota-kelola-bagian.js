@@ -150,8 +150,6 @@ export function createKelolaBagianPanel({
       </div>
       <div class="modal-body">
         <section class="wa-section">
-          <h3>Sumber poligon bagian</h3>
-          <p class="lk-modal-hint">Masukkan <strong>satu</strong> link My Maps yang berisi banyak poligon bagian sekaligus (nama tiap poligon di My Maps akan dijadikan tebakan nama petugas), atau pilih file <strong>.kml</strong>.</p>
           <label for="klbImpUrl">Link My Maps</label>
           <div class="lk-imp-fetch-row">
             <input type="url" id="klbImpUrl" placeholder="https://www.google.com/maps/d/viewer?mid=..." autocomplete="off" />
@@ -163,21 +161,16 @@ export function createKelolaBagianPanel({
           <div id="klbImpWarn" class="lk-modal-warn hidden"></div>
         </section>
         <section class="wa-section hidden" id="klbImpPreviewWrap">
-          <h3>Pratinjau bagian (<span id="klbImpCount">0</span> poligon)</h3>
-          <p class="lk-modal-hint">Event tujuan: <strong id="klbImpTargetDate">—</strong>. Ubah nama petugas atau daerah induknya kalau perlu. Link My Maps per bagian bisa diisi setelah bagian tersimpan.</p>
+          <h3>Pratinjau bagian (<span id="klbImpCount">0</span>)</h3>
+          <p class="lk-modal-hint">Tanggal tujuan: <strong id="klbImpTargetDate">—</strong></p>
           <div class="lk-imp-table-wrap">
             <table class="lk-imp-table">
               <thead>
-                <tr><th style="width:18px;"></th><th>Nama petugas (label)</th><th>Daerah induk</th><th>Titik</th><th></th></tr>
+                <tr><th style="width:18px;"></th><th>Petugas</th><th>Daerah</th><th></th></tr>
               </thead>
               <tbody id="klbImpBody"></tbody>
             </table>
           </div>
-          <label class="lk-switch" style="margin-top:8px;">
-            <input type="checkbox" id="klbImpSkipEmpty" />
-            <span class="lk-switch-track" aria-hidden="true"></span>
-            <span>Lewati baris yang nama petugasnya kosong</span>
-          </label>
         </section>
       </div>
       <div class="modal-actions">
@@ -206,7 +199,7 @@ export function createKelolaBagianPanel({
         <label class="lk-switch" style="margin-top:4px;">
           <input type="checkbox" id="klbCopyIncludePetugas" checked />
           <span class="lk-switch-track" aria-hidden="true"></span>
-          <span>Sertakan nama petugas (label bagian)</span>
+          <span>Sertakan nama petugas</span>
         </label>
         <p class="lk-modal-hint" id="klbCopySummary" style="margin:0;"></p>
       </div>
@@ -226,9 +219,9 @@ export function createKelolaBagianPanel({
   function friendlyWriteError(err, contextLabel = "penyimpanan bagian") {
     const code = String(err?.code || err?.message || "");
     if (/permission|PERMISSION_DENIED|denied/i.test(code)) {
-      toast(`Izin ${contextLabel} ditolak. Pastikan database.rules.json terbaru sudah dipublikasikan di Firebase Console.`, "error", 6500);
+      toast("Kamu tidak punya izin untuk mengubah bagian.", "error", 5000);
     } else {
-      toast(`Gagal menyimpan ${contextLabel}: ${err?.message || "coba lagi"}`, "error", 5000);
+      toast(`Gagal menyimpan: ${err?.message || "coba lagi"}`, "error", 5000);
     }
   }
 
@@ -285,23 +278,20 @@ export function createKelolaBagianPanel({
   }
 
   function bagianRowHtml(b, colorHex, readOnly) {
-    const hasLink = Boolean(normalizeMymapsUrl(b.mymaps_url));
     const urlVal = draftUrls.has(b.id) ? draftUrls.get(b.id) : (b.mymaps_url || "");
     return `<div class="kl-bag-item" data-kl-bag-item="${escapeHtml(b.id)}">
       <div class="kl-bag-item-top">
         <span class="lk-bagian-dot" style="background:${b.petugas ? colorHex : "transparent"};border-color:${b.petugas ? colorHex : BAGIAN_UNASSIGNED_COLOR};"></span>
         <div class="kl-bag-item-titles">
           <div class="kl-bag-item-name">${escapeHtml(b.petugas || "Belum ditugaskan")}</div>
-          <div class="kl-bag-item-sub">${b.koordinat.length} titik poligon</div>
         </div>
-        <span class="kl-bag-status ${hasLink ? "is-linked" : "is-empty"}" data-kl-bag-status="${escapeHtml(b.id)}">${hasLink ? "My Maps terhubung" : "My Maps belum diisi"}</span>
       </div>
       <div class="kl-bag-url-row">
-        <input type="url" class="kl-bag-url-input" data-kl-bag-url="${escapeHtml(b.id)}" data-saved-value="${escapeHtml(b.mymaps_url || "")}" value="${escapeHtml(urlVal)}" placeholder="Tempel link My Maps bagian di sini…" autocomplete="off" ${readOnly ? "disabled" : ""} />
+        <input type="url" class="kl-bag-url-input" data-kl-bag-url="${escapeHtml(b.id)}" data-saved-value="${escapeHtml(b.mymaps_url || "")}" value="${escapeHtml(urlVal)}" placeholder="Link My Maps bagian" autocomplete="off" ${readOnly ? "disabled" : ""} />
         ${readOnly ? "" : `<button type="button" class="btn btn-primary btn-sm kl-bag-save-url-btn" data-kl-bag-save-url="${escapeHtml(b.id)}">Simpan</button>`}
       </div>
       <div class="kl-bag-actions">
-        <button type="button" class="btn btn-outline btn-sm" data-kl-bag-kml="${escapeHtml(b.id)}" title="Unduh file .kml poligon bagian ini untuk di-import ke My Maps">Ekspor KML</button>
+        <button type="button" class="btn btn-outline btn-sm" data-kl-bag-kml="${escapeHtml(b.id)}" title="Unduh file .kml bagian ini">Ekspor KML</button>
         <a class="btn btn-outline btn-sm" href="${MYMAPS_HOME_URL}" target="_blank" rel="noopener">Buka My Maps</a>
         ${readOnly ? "" : `<button type="button" class="lk-link-danger kl-bag-del-btn" data-kl-bag-del="${escapeHtml(b.id)}">Hapus</button>`}
       </div>
@@ -318,12 +308,13 @@ export function createKelolaBagianPanel({
     const structuralKey = [
       currentDate,
       currentReadOnly ? "ro" : "rw",
-      currentDaerah.map((d) => d.id).join(","),
+      currentDaerah.map((d) => `${d.id}:${d.nama}`).join(","),
+      currentBagian.map((b) => `${b.id}:${b.petugas}:${b.koordinat.length}`).join(","),
       bagianIds
     ].join("|");
 
     const roNote = currentReadOnly
-      ? `<div class="kl-bag-ro-note">Event sudah lewat — hanya bisa dilihat dan diekspor KML-nya saja.</div>`
+      ? `<div class="kl-bag-ro-note">Event sudah lewat, data hanya bisa dilihat.</div>`
       : "";
 
     if (structuralKey !== lastStructuralKey || force || !card.innerHTML) {
@@ -346,69 +337,41 @@ export function createKelolaBagianPanel({
       const orphans = currentBagian.filter((b) => !knownParentIds.has(parentDaerahOf(b)?.id || b.daerah_id));
       if (orphans.length) groups.push({ id: "__lain__", nama: "Bagian lain / belum terpetakan", list: orphans });
 
-      const total = currentBagian.length;
-      const linked = currentBagian.filter((b) => normalizeMymapsUrl(b.mymaps_url)).length;
-
       card.innerHTML = `
         <div class="kl-bag-head">
-          <div style="min-width:0;flex:1;">
-            <h2 style="margin:0;">Atur Bagian Daerah</h2>
-            <p class="kl-bag-sub">Kelola poligon bagian &amp; link My Maps untuk tombol kirim di halaman Luar Kota. (<strong>${total}</strong> bagian · <strong>${linked}</strong> punya link My Maps)</p>
-          </div>
+          <h2 style="margin:0;">Bagian Daerah</h2>
         </div>
         ${roNote}
         ${!currentReadOnly ? `<div class="kl-bag-top-actions">
-          <button type="button" class="btn btn-primary btn-sm" id="klbDrawBtn" ${currentDate ? "" : "disabled"}>+ Gambar Bagian</button>
-          <button type="button" class="btn btn-outline btn-sm" id="klbImportBtn" ${currentDate ? "" : "disabled"}>Import My Maps / KML</button>
-          <button type="button" class="btn btn-outline btn-sm" id="klbCopyBtn" ${currentDate ? "" : "disabled"}>Salin dari Event</button>
+          <button type="button" class="btn btn-primary btn-sm" id="klbDrawBtn" ${currentDate ? "" : "disabled"}>Gambar Bagian</button>
+          <button type="button" class="btn btn-outline btn-sm" id="klbImportBtn" ${currentDate ? "" : "disabled"}>Import KML</button>
+          <button type="button" class="btn btn-outline btn-sm" id="klbCopyBtn" ${currentDate ? "" : "disabled"}>Salin dari Tanggal Lain</button>
         </div>` : ""}
-        <div class="kl-bag-guide">
-          <div class="kl-bag-guide-title">Cara menghubungkan My Maps ke tombol kirim (paperplane):</div>
+        <details class="kl-bag-guide">
+          <summary>Cara mengisi link My Maps bagian</summary>
           <ol>
-            <li>Klik <strong>Ekspor KML</strong> pada bagian lalu klik <strong>Buka My Maps</strong>.</li>
-            <li>Di My Maps: buat <strong>Peta baru</strong> (atau buka peta bagian itu), menu <strong>⋮ → Impor</strong> → pilih file <strong>.kml</strong> tadi.</li>
-            <li>Bagikan peta itu (akses: <em>Siapa saja yang memiliki link dapat melihat</em>), salin link <code>?mid=...</code>, lalu tempel di kolom link bagian ini &amp; klik <strong>Simpan</strong>.</li>
+            <li>Klik <strong>Ekspor KML</strong> lalu <strong>Buka My Maps</strong>.</li>
+            <li>Di My Maps, pilih <strong>Impor</strong> lalu pilih file KML tadi.</li>
+            <li>Bagikan peta (akses: siapa saja yang memiliki link), lalu tempel link My Maps-nya di kolom di atas dan klik <strong>Simpan</strong>.</li>
           </ol>
-          <div class="kl-bag-guide-note">Kalau link bagian belum diisi, tombol paperplane otomatis mengirim link My Maps daerah induk (arah ke area bagian) dengan catatan kecil.</div>
-        </div>
+        </details>
         <div class="kl-bag-groups">
           ${groups.length
             ? groups.map((g, gi) => {
                 const open = groupState(g.id, gi);
-                const gLinked = g.list.filter((b) => normalizeMymapsUrl(b.mymaps_url)).length;
                 return `<details class="kl-bag-group" data-kl-bag-group="${escapeHtml(g.id)}"${open ? " open" : ""}>
-                  <summary><span class="kl-bag-group-title">${escapeHtml(g.nama)}</span><span class="kl-bag-group-meta">${g.list.length} bagian · ${gLinked} link</span></summary>
+                  <summary><span class="kl-bag-group-title">${escapeHtml(g.nama)}</span></summary>
                   <div class="kl-bag-group-body">${g.list.map((b) => bagianRowHtml(b, colorFor(b), currentReadOnly)).join("")}</div>
                 </details>`;
               }).join("")
-            : `<div class="lk-empty">Belum ada bagian di event ini.${currentReadOnly ? "" : " Klik <strong>+ Gambar Bagian</strong> atau <strong>Import My Maps / KML</strong> untuk mulai."}</div>`}
+            : `<div class="lk-empty">Belum ada bagian.</div>`}
         </div>
       `;
       lastStructuralKey = structuralKey;
       return;
     }
 
-    // Update ringan tanpa mengganti DOM input yang sedang diketik
-    const totalLinked = currentBagian.filter((b) => normalizeMymapsUrl(b.mymaps_url)).length;
-    const subEl = card.querySelector(".kl-bag-sub");
-    if (subEl) subEl.innerHTML = `Kelola poligon bagian &amp; link My Maps untuk tombol kirim di halaman Luar Kota. (<strong>${currentBagian.length}</strong> bagian · <strong>${totalLinked}</strong> punya link My Maps)`;
-    card.querySelectorAll("[data-kl-bag-group]").forEach((det) => {
-      const gItems = currentBagian.filter((b) => {
-        const pId = parentDaerahOf(b)?.id || b.daerah_id;
-        return det.dataset.klBagGroup === "__lain__"
-          ? !currentDaerah.some((d) => d.id === pId)
-          : pId === det.dataset.klBagGroup;
-      });
-      const meta = det.querySelector(".kl-bag-group-meta");
-      if (meta) meta.textContent = `${gItems.length} bagian · ${gItems.filter((b) => normalizeMymapsUrl(b.mymaps_url)).length} link`;
-    });
     currentBagian.forEach((b) => {
-      const statusEl = card.querySelector(`[data-kl-bag-status="${CSS.escape(b.id)}"]`);
-      const hasLink = Boolean(normalizeMymapsUrl(b.mymaps_url));
-      if (statusEl) {
-        statusEl.textContent = hasLink ? "My Maps terhubung" : "My Maps belum diisi";
-        statusEl.className = `kl-bag-status ${hasLink ? "is-linked" : "is-empty"}`;
-      }
       const inp = card.querySelector(`[data-kl-bag-url="${CSS.escape(b.id)}"]`);
       if (inp && document.activeElement !== inp) {
         inp.value = b.mymaps_url || "";
@@ -436,7 +399,7 @@ export function createKelolaBagianPanel({
     }
     const fname = `bagian-${slugify(b.petugas || b.id)}-${currentDate || "luar-kota"}.kml`;
     downloadTextFile(fname, kml);
-    toast(`KML ${b.petugas || "bagian"} diunduh. Buka My Maps lalu Impor file ini.`, "success", 5200);
+    toast(`KML ${b.petugas || "bagian"} diunduh.`, "success");
   }
 
   async function saveBagianUrl(bagianId, btnEl) {
@@ -445,7 +408,7 @@ export function createKelolaBagianPanel({
     const inp = card.querySelector(`[data-kl-bag-url="${CSS.escape(bagianId)}"]`);
     const raw = String(inp?.value || "").trim();
     if (raw && !normalizeMymapsUrl(raw)) {
-      toast("Link tidak valid. Pastikan formatnya https://... (link My Maps yang dibagikan).", "warning", 4200);
+      toast("Link tidak valid. Gunakan link https://... dari My Maps.", "warning");
       return;
     }
     const clean = normalizeMymapsUrl(raw) || "";
@@ -469,7 +432,7 @@ export function createKelolaBagianPanel({
     const b = currentBagian.find((x) => x.id === bagianId);
     if (!b) return;
     const ok = await showConfirm(
-      `Hapus bagian${b.petugas ? ` milik ${b.petugas}` : ""} dari event ini? Bentuk poligon bagiannya akan dihapus.`,
+      `Hapus bagian${b.petugas ? ` ${b.petugas}` : " ini"}?`,
       { title: "Hapus Bagian", confirmText: "Hapus Bagian" }
     );
     if (!ok) return;
@@ -529,10 +492,10 @@ export function createKelolaBagianPanel({
     impBag.docName = res.docName || sourceLabel || "";
     impBag.items = res.items.map((it, i) => ({
       ...it,
-      warna: pickNextBagianColor(new Array(currentBagian.length + i)),
+      warna: pickNextBagianColor(currentBagian.length + i),
       daerah_id: inferDaerahIdForPolygon(it.koordinat, currentDaerah, "")
     }));
-    setImpStatus(`${res.items.length} poligon siap ditinjau${res.docName ? ` dari "${res.docName}"` : ""}.`, "ok");
+    setImpStatus(`${res.items.length} bagian ditemukan.`, "ok");
     if (res.warnings.length) {
       warnEl.innerHTML = res.warnings.map((w) => `<div>${escapeHtml(w)}</div>`).join("");
       warnEl.classList.remove("hidden");
@@ -557,9 +520,8 @@ export function createKelolaBagianPanel({
         : `<span class="lk-modal-hint">Tanpa daerah</span>`;
       return `<tr data-klb-imp-row="${escapeHtml(it.tempId)}">
         <td><span class="lk-bagian-dot" style="display:inline-block;background:${escapeHtml(it.warna)};"></span></td>
-        <td><input type="text" maxlength="${MAX_PETUGAS_LENGTH}" data-klb-imp-petugas="${escapeHtml(it.tempId)}" value="${escapeHtml(it.petugas)}" placeholder="Kosongkan = belum ditugaskan" /></td>
+        <td><input type="text" maxlength="${MAX_PETUGAS_LENGTH}" data-klb-imp-petugas="${escapeHtml(it.tempId)}" value="${escapeHtml(it.petugas)}" placeholder="Belum ditugaskan" /></td>
         <td>${daerahSelect}</td>
-        <td style="text-align:center;">${it.koordinat.length}</td>
         <td><button type="button" class="lk-link-danger" data-klb-imp-remove="${escapeHtml(it.tempId)}" title="Hapus baris ini">&times;</button></td>
       </tr>`;
     }).join("");
@@ -594,23 +556,17 @@ export function createKelolaBagianPanel({
 
   async function handleSaveImport(btnEl) {
     if (currentReadOnly || !impBag.items.length) return;
-    const skipEmpty = Boolean(impModal.querySelector("#klbImpSkipEmpty")?.checked);
     const toSave = impBag.items
-      .map((it) => ({ ...it, petugas: String(it.petugas || "").trim().slice(0, MAX_PETUGAS_LENGTH), mymaps_url: "" }))
-      .filter((it) => !(skipEmpty && !it.petugas));
-    if (!toSave.length) {
-      setImpStatus("Semua baris terlewati karena nama petugasnya kosong.", "error");
-      return;
-    }
+      .map((it) => ({ ...it, petugas: String(it.petugas || "").trim().slice(0, MAX_PETUGAS_LENGTH), mymaps_url: "" }));
     const ds = await getStore();
     await withButtonLock(btnEl, async () => {
       try {
         const n = await ds.importBagianBatch(currentDate, toSave, { existingCount: currentBagian.length });
         closeImpModal();
-        toast(`${n} bagian berhasil diimport. Link My Maps bisa diisi di panel ini.`, "success", 5200);
+        toast(`${n} bagian diimport.`, "success");
       } catch (err) {
         friendlyWriteError(err, "import bagian");
-        setImpStatus("Gagal menyimpan ke database: " + (err?.message || "periksa izin akses."), "error");
+        setImpStatus("Gagal menyimpan. Periksa koneksi dan izin akses.", "error");
       }
     }, "Menyimpan…");
   }
@@ -638,7 +594,7 @@ export function createKelolaBagianPanel({
     const sel = copyModal.querySelector("#klbCopySourceSelect");
     const prev = sel.value;
     const sources = sourceDatesWithBagian();
-    sel.innerHTML = sources.map((d) => `<option value="${d}">${escapeHtml(formatEventDate(d))} — ${bagianCountForDate(d)} bagian</option>`).join("");
+    sel.innerHTML = sources.map((d) => `<option value="${d}">${escapeHtml(formatEventDate(d))}</option>`).join("");
     if (prev && sources.includes(prev)) sel.value = prev;
     updateCopySummary();
   }
@@ -664,7 +620,7 @@ export function createKelolaBagianPanel({
       return;
     }
     const skipped = srcBagian.length - planned.length;
-    sum.textContent = `${planned.length} bagian akan disalin ke event ${formatEventDate(currentDate)}${skipped > 0 ? ` (${skipped} dilewati karena poligonnya sudah ada)` : ""}. Daerah induk dicocokkan otomatis.`;
+    sum.textContent = `${planned.length} bagian disalin${skipped > 0 ? `, ${skipped} dilewati karena bentuknya sudah ada` : ""}.`;
   }
 
   async function handleSaveCopy(btnEl) {
@@ -673,7 +629,7 @@ export function createKelolaBagianPanel({
     const { srcDate, planned } = copyPlan();
     if (!srcDate || srcDate === currentDate) return;
     if (!planned.length) {
-      toast("Tidak ada bagian baru yang perlu disalin (bentuknya sudah ada semua).", "info");
+      toast("Bagian sudah ada semua.", "info");
       return;
     }
     const ds = await getStore();

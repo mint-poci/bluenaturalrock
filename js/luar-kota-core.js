@@ -166,7 +166,7 @@ export function normalizePdl(raw) {
   const lng = Number(raw.lng);
   if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
   return {
-    nama: String(raw.nama || "").trim() || "PDL",
+    nama: String(raw.nama || "").trim() || "Titik Kumpul",
     lat,
     lng
   };
@@ -282,7 +282,7 @@ function classifyFolderName(name) {
   if (!s) return null;
   if (s.includes("daerah") || s.includes("wilayah") || s.includes("area")) return "daerah";
   if (s.includes("parkir")) return "parkir";
-  if (s.includes("pdl")) return "pdl";
+  if (s.includes("pdl") || s.includes("titik kumpul")) return "pdl";
   return null;
 }
 
@@ -379,7 +379,7 @@ export function parseKmlText(xmlText, { sourceUrl = "", fallbackName = "Daerah L
       const hasPolygon = geometries.some((g) => g.type === "polygon");
       if (hasPolygon) category = "daerah";
       else if (geometries.some((g) => g.type === "point")) {
-        if (/pdl/i.test(name)) category = "pdl";
+        if (/pdl|titik\s*kumpul/i.test(name)) category = "pdl";
         else if (/parkir/i.test(name)) category = "parkir";
         else {
           warnings.push(`Titik "${name || "tanpa nama"}" di luar folder dikenali dilewati.`);
@@ -409,7 +409,7 @@ export function parseKmlText(xmlText, { sourceUrl = "", fallbackName = "Daerah L
           if (category === "parkir") parkirRaw.push(entry);
           else pdlRaw.push(entry);
         } else {
-          warnings.push(`"${name || "tanpa nama"}" di folder ${category === "parkir" ? "Parkir" : "PDL"} bukan titik — dilewati.`);
+          warnings.push(`"${name || "tanpa nama"}" di folder ${category === "parkir" ? "Parkir" : "Titik Kumpul"} bukan titik — dilewati.`);
         }
       }
     }
@@ -448,11 +448,11 @@ export function parseKmlText(xmlText, { sourceUrl = "", fallbackName = "Daerah L
 
   // Validasi PDL: hanya boleh satu titik.
   if (pdlRaw.length > 1) {
-    errors.push(`Folder "PDL" hanya boleh berisi satu titik (ditemukan ${pdlRaw.length}).`);
+    errors.push(`Folder Titik Kumpul hanya boleh berisi satu titik (ditemukan ${pdlRaw.length}).`);
   } else if (pdlRaw.length === 1) {
     const p = pdlRaw[0];
     result.pdl = {
-      nama: (p.nama || "PDL").slice(0, MAX_POINT_NAME_LENGTH),
+      nama: (p.nama || "Titik Kumpul").slice(0, MAX_POINT_NAME_LENGTH),
       lat: p.lat,
       lng: p.lng
     };
@@ -550,7 +550,7 @@ export function buildWhatsAppMessage({ entries = [], includeDaerah = false, incl
       }
     }
     if (includePdl && pdlEntry) {
-      lines.push(`📍 PDL: ${pdlEntry.pdl.nama} — ${googleMapsPointUrl(pdlEntry.pdl.lat, pdlEntry.pdl.lng)}`);
+      lines.push(`📍 Titik Kumpul: ${pdlEntry.pdl.nama} — ${googleMapsPointUrl(pdlEntry.pdl.lat, pdlEntry.pdl.lng)}`);
     }
     return lines.length > 1 ? lines.join("\n") : "";
   }
@@ -571,7 +571,7 @@ export function buildWhatsAppMessage({ entries = [], includeDaerah = false, incl
     out.push("", `*${String(e.nama || "").toUpperCase()}*`, ...block);
   }
   if (includePdl && pdlEntry) {
-    out.push("", `📍 PDL: ${pdlEntry.pdl.nama} — ${googleMapsPointUrl(pdlEntry.pdl.lat, pdlEntry.pdl.lng)}`);
+    out.push("", `📍 Titik Kumpul: ${pdlEntry.pdl.nama} — ${googleMapsPointUrl(pdlEntry.pdl.lat, pdlEntry.pdl.lng)}`);
   }
   return out.length > 1 ? out.join("\n") : "";
 }
@@ -581,10 +581,10 @@ export function buildPointWhatsAppMessage({ kind = "parkir", nama = "", lat, lng
   const ln = Number(lng);
   if (!Number.isFinite(la) || !Number.isFinite(ln)) return "";
   const pointUrl = googleMapsPointUrl(la, ln);
-  const cleanNama = String(nama || "").trim() || (kind === "pdl" ? "Lokasi PDL" : "Titik Parkir");
+  const cleanNama = String(nama || "").trim() || (kind === "pdl" ? "Titik Kumpul" : "Titik Parkir");
   if (kind === "pdl") {
     return [
-      `*LOKASI PDL ${LUAR_KOTA_LABEL.toUpperCase()}*`,
+      `*TITIK KUMPUL ${LUAR_KOTA_LABEL.toUpperCase()}*`,
       `📍 ${cleanNama}`,
       `🗺️ ${pointUrl}`
     ].join("\n");

@@ -2292,9 +2292,10 @@ window.switchPage = function (pageId) {
     if (luarKotaFeatureActive) ensureLuarKotaRecords();
     setTimeout(() => renderFullMap(false), 60);
   }
+  if (pageId !== "pageLuarKota" && luarKotaPage) luarKotaPage.pause();
   if (pageId === "pageLuarKota") {
     ensureLuarKotaPage();
-    setTimeout(() => luarKotaPage?.refresh(), 60);
+    luarKotaPage?.refresh();
   }
   if (pageId === "pageKelolaLuarKota") {
     ensureKelolaLuarKotaPage();
