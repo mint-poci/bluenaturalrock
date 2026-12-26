@@ -1,4 +1,4 @@
-const CACHE_NAME = "terita-shell-v21";
+const CACHE_NAME = "terita-shell-v22";
 const SHELL_ASSETS = [
   "./",
   "./index.html",
