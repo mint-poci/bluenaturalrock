@@ -46,29 +46,32 @@ html[data-theme="dark"] .imp-page {
 
 /* ============ TAB ============ */
 .imp-page .tabs {
-  display: inline-flex;
+  display: flex;
   gap: 4px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  padding: 4px;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--glass-border, #e4e9f1);
+  border-radius: 0;
+  padding: 0;
   margin-bottom: 16px;
-  box-shadow: var(--shadow);
+  box-shadow: none;
 }
 .imp-page .tab {
   border: none;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
   background: transparent;
-  padding: 8px 18px;
-  border-radius: 9px;
+  padding: 9px 14px;
+  border-radius: 6px 6px 0 0;
   font-family: inherit;
   font-size: 0.85rem;
-  font-weight: 600;
+  font-weight: 500;
   color: var(--text-muted);
   cursor: pointer;
-  transition: background 0.15s, color 0.15s;
+  transition: background-color 0.15s, color 0.15s;
 }
-.imp-page .tab:hover { color: var(--text); }
-.imp-page .tab.active { background: var(--primary); color: #fff; }
+.imp-page .tab:hover { color: var(--text); background: var(--surface-2); }
+.imp-page .tab.active { background: transparent; color: var(--primary); border-bottom-color: var(--primary); font-weight: 600; }
 
 /* ============ KARTU ============ */
 .imp-page .card {
@@ -83,20 +86,21 @@ html[data-theme="dark"] .imp-page {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 0.98rem;
+  font-size: 0.96rem;
   margin: 0 0 4px;
-  font-weight: 700;
+  font-weight: 600;
 }
 .imp-page .card .hint { font-size: 0.8rem; color: var(--text-muted); margin: 0 0 14px; }
 .imp-page .count-chip {
   margin-left: auto;
-  font-size: 0.72rem;
-  font-weight: 600;
+  font-size: 0.76rem;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
   color: var(--text-muted);
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-  padding: 3px 10px;
-  border-radius: 999px;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  border-radius: 0;
   white-space: nowrap;
 }
 
@@ -111,7 +115,7 @@ html[data-theme="dark"] .imp-page {
 
 .imp-page select, .imp-page input[type="text"], .imp-page input[type="number"], .imp-page input[type="email"], .imp-page input[type="password"], .imp-page input[type="search"], .imp-page textarea {
   width: 100%;
-  background: var(--surface-2);
+  background: var(--input-bg, var(--surface));
   color: var(--text);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
@@ -408,7 +412,7 @@ html[data-theme="dark"] .imp-page {
   .imp-page .container { padding: 16px 12px 48px; }
   .imp-page .grid-3 { grid-template-columns: 1fr; }
   .imp-page .tabs { display: flex; width: 100%; }
-  .imp-page .tab { flex: 1; justify-content: center; padding: 9px 10px; }
+  .imp-page .tab { flex: 1; text-align: center; padding: 9px 8px; }
   .imp-page .card { padding: 14px; border-radius: 12px; }
 
   /* tabel berubah jadi kartu per baris */
@@ -437,10 +441,8 @@ html[data-theme="dark"] .imp-page {
   .imp-page .preview-table td::before {
     content: attr(data-label);
     flex: 0 0 72px;
-    font-size: 0.66rem;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
+    font-size: 0.72rem;
+    font-weight: 500;
     color: var(--text-muted);
   }
   .imp-page .preview-table td[data-label="No"]::before { display: none; }
@@ -458,7 +460,7 @@ html[data-theme="dark"] .imp-page {
 }
 
 /* ============ MODE SPA ============ */
-#pageImportMaps .container { max-width: 960px; margin: 0 auto; padding: 0.85rem 0.9rem 6.5rem; }
+#pageImportMaps .container { max-width: 1120px; margin: 0 auto; padding: 0.85rem 0.9rem 6.5rem; }
 @media (min-width: 1024px) { #pageImportMaps .container { padding: 1.15rem 1.5rem 1.75rem; } }
 #pageImportMaps .actions .btn { width: auto; }
 #pageImportMaps .grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }

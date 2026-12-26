@@ -532,8 +532,7 @@ function renderPdlCard() {
     return;
   }
   klPdlBody.innerHTML = `<div class="kl-pdl-row">
-    <span class="lk-pill lk-pill-pdl">Titik Kumpul</span>
-    <div class="kl-pdl-info">
+        <div class="kl-pdl-info">
       <div class="kl-pdl-name">${escapeHtml(pdl.nama)}</div>
       <div class="kl-pdl-coord">${escapeHtml(formatCoord(pdl.lat, pdl.lng))}</div>
     </div>
